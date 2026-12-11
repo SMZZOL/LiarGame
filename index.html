@@ -1,0 +1,1833 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>수상한 단톡방</title>
+<meta name="claude:search" content="친구 3~8명이 단톡방에서 즐기는 단어 추리 파티게임 '수상한 단톡방'. 라이어 게임이나 스파이 게임처럼, 한 명만 다른 단어를 받고 나머지는 같은 제시어를 받아 힌트를 한 줄씩 말하며 수상한 사람을 찾아냅니다. 사회자 없이 링크 하나로 비밀 카드가 나뉘고, 설치와 로그인이 필요 없습니다.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gaegu:wght@400;700&family=Gowun+Dodum&family=Jua&display=swap">
+<style>
+/* 아이디어: 추리 코르크보드 위의 비밀 쪽지. 색은 전부 토큰. 다크 = 밤에 스탠드 켠 코르크보드 */
+:root {
+  --cork: #c9a06b;
+  --cork-dot: rgba(120, 78, 36, 0.28);
+  --glow: rgba(255, 255, 255, 0);
+  --paper: #fffdf4;
+  --paper-2: #f3e9cf;
+  --ink: #2a2118;
+  --sub: #66553f;
+  --line: #d6c39a;
+  --on-cork: #2a2118;
+  --red: #b3261e;
+  --red-ink: #ffffff;
+  --red-soft: #fbdad6;
+  --pin: #d8392f;
+  --shadow: 0 3px 0 rgba(60, 38, 14, 0.25), 0 8px 14px rgba(60, 38, 14, 0.18);
+  --scrim: rgba(20, 12, 4, 0.6);
+  --f-title: "Jua", "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", sans-serif;
+  --f-hand: "Gaegu", "Jua", "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", sans-serif, cursive;
+  --f-body: "Gowun Dodum", system-ui, -apple-system, "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", sans-serif;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --cork: #2a1f17; --cork-dot: rgba(0, 0, 0, 0.35); --glow: rgba(255, 190, 110, 0.22);
+    --paper: #45372a; --paper-2: #54442f; --ink: #f8ecd6; --sub: #d3bfa0; --line: #6b573d; --on-cork: #f8ecd6;
+    --red: #ff7468; --red-ink: #2b1410; --red-soft: #5a2823; --pin: #ff5a4d;
+    --shadow: 0 3px 0 rgba(0, 0, 0, 0.45), 0 8px 18px rgba(0, 0, 0, 0.4); --scrim: rgba(0, 0, 0, 0.75);
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --cork: #2a1f17; --cork-dot: rgba(0, 0, 0, 0.35); --glow: rgba(255, 190, 110, 0.22);
+  --paper: #45372a; --paper-2: #54442f; --ink: #f8ecd6; --sub: #d3bfa0; --line: #6b573d; --on-cork: #f8ecd6;
+  --red: #ff7468; --red-ink: #2b1410; --red-soft: #5a2823; --pin: #ff5a4d;
+  --shadow: 0 3px 0 rgba(0, 0, 0, 0.45), 0 8px 18px rgba(0, 0, 0, 0.4); --scrim: rgba(0, 0, 0, 0.75);
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0; color: var(--on-cork); font-family: var(--f-body); line-height: 1.55; overflow-x: hidden;
+  background-color: var(--cork);
+  background-image:
+    radial-gradient(ellipse 90% 55% at 50% -8%, var(--glow), transparent 70%),
+    radial-gradient(var(--cork-dot) 1.2px, transparent 1.6px),
+    radial-gradient(var(--cork-dot) 1px, transparent 1.4px);
+  background-size: auto, 17px 17px, 23px 23px;
+  background-position: 0 0, 0 0, 8px 11px;
+  background-attachment: fixed, scroll, scroll;
+}
+#app {
+  max-width: 480px; margin: 0 auto; min-height: 100vh;
+  padding-top: max(20px, env(safe-area-inset-top, 0px));
+  padding-bottom: max(48px, env(safe-area-inset-bottom, 0px));
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
+
+h1 { font: 400 40px/1.15 var(--f-title); margin: 6px 0 8px; letter-spacing: -0.5px; }
+h2 { font: 400 26px/1.25 var(--f-title); margin: 0 0 10px; }
+h3 { font: 400 19px/1.3 var(--f-title); margin: 0 0 8px; }
+p { margin: 0 0 12px; overflow-wrap: anywhere; }
+.lede { font-size: 18px; margin-bottom: 18px; }
+.sub { font-size: 15px; }
+.card .sub, .card .fine { color: var(--sub); }
+.center { text-align: center; }
+.fine { font-size: 13px; opacity: 0.9; }
+.hero { margin: 4px auto 0; max-width: 360px; }
+.hero svg { display: block; width: 100%; height: auto; }
+.hero-paper { fill: var(--paper); stroke: var(--line); stroke-width: 1.5; }
+.hero-text { fill: var(--ink); font-family: var(--f-hand); font-weight: 700; }
+.hero-thread { stroke: var(--red); }
+.hero-pin { fill: var(--pin); }
+
+/* 종이 쪽지 카드 */
+.card {
+  position: relative; background: var(--paper); color: var(--ink); border: 1.5px solid var(--line); border-radius: 6px;
+  padding: 20px 16px 16px; margin: 16px 0; box-shadow: var(--shadow);
+}
+.card::before {
+  content: ""; position: absolute; top: -7px; left: 50%; width: 14px; height: 14px; margin-left: -7px; border-radius: 50%;
+  background: var(--pin); box-shadow: inset -2px -2px 0 rgba(0, 0, 0, 0.25), 0 2px 3px rgba(0, 0, 0, 0.35);
+}
+.note { background: var(--paper-2); transform: rotate(-0.5deg); }
+.note > * { transform: none; }
+summary { font: 400 19px/1.3 var(--f-title); cursor: pointer; min-height: 44px; display: flex; align-items: center; }
+.rules { margin: 4px 0 0; padding-left: 22px; font-size: 15px; }
+.rules li { margin-bottom: 6px; }
+
+.chip { display: inline-block; font: 400 15px/1 var(--f-title); padding: 8px 12px; border-radius: 4px; background: var(--paper); color: var(--ink); border: 1.5px solid var(--line); }
+.cat, .me { font: 700 21px/1.3 var(--f-hand); margin: 0 0 12px; }
+.row, .row-between { display: flex; gap: 10px; }
+.row > * { flex: 1; }
+.row-between { justify-content: space-between; align-items: flex-start; }
+.badge-red { display: inline-block; background: var(--red); color: var(--red-ink); font: 700 14px/1 var(--f-body); padding: 7px 10px; border-radius: 4px; margin: 0 0 12px; }
+.confirm { font: 400 21px/1.3 var(--f-title); margin-bottom: 6px; }
+
+/* 입력·버튼 */
+button, input, textarea { font: inherit; color: inherit; }
+button {
+  display: block; width: 100%; min-height: 48px; padding: 10px 16px; margin: 10px 0; cursor: pointer;
+  background: var(--paper); color: var(--ink); border: 2px solid var(--ink); border-radius: 6px; font: 400 18px/1.2 var(--f-title);
+  box-shadow: 0 3px 0 var(--ink); touch-action: manipulation;
+}
+button:active { transform: translateY(2px); box-shadow: 0 1px 0 var(--ink); }
+button:disabled { opacity: 0.55; cursor: not-allowed; }
+button.primary { background: var(--red); color: var(--red-ink); border-color: var(--ink); }
+button.big { min-height: 58px; font-size: 22px; }
+button.ghost { background: transparent; color: inherit; border: 2px dashed currentColor; box-shadow: none; font-size: 16px; }
+.card button.ghost { color: var(--sub); }
+button.ghost.faint { color: var(--on-cork); color: color-mix(in srgb, var(--on-cork) 85%, var(--cork)); border-color: color-mix(in srgb, var(--on-cork) 50%, transparent); font-size: 14px; padding-top: 8px; padding-bottom: 8px; }
+button.icon { width: 48px; margin: 0; padding: 0; flex: none; }
+button.pill { display: inline-block; width: auto; min-height: 44px; margin: 4px 6px 4px 0; padding: 8px 14px; font-size: 16px; box-shadow: none; }
+button.pill.on { background: var(--ink); color: var(--paper); }
+button:focus-visible, input:focus-visible, textarea:focus-visible, summary:focus-visible, .secret:focus-visible {
+  outline: 3px solid var(--red); outline-offset: 2px;
+}
+input[type="text"], textarea {
+  width: 100%; min-height: 48px; padding: 10px 12px; font-size: 16px; background: var(--paper); color: var(--ink);
+  border: 2px solid var(--ink); border-radius: 6px;
+}
+textarea { min-height: 96px; resize: vertical; display: block; margin-bottom: 4px; }
+.nrow { display: flex; gap: 8px; margin: 8px 0; align-items: center; }
+.chips { margin: 4px 0 8px; }
+.msg { margin: 10px 0; padding: 10px 12px; border-radius: 4px; border: 1.5px solid var(--red); background: var(--red-soft); color: var(--ink); font-size: 15px; }
+.pre { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--paper); border: 1.5px dashed var(--sub); border-radius: 4px; padding: 10px 12px; margin: 8px 0; font-size: 15px; user-select: text; }
+.share button { margin-top: 8px; }
+
+/* 이름 고르기 */
+.namegrid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 14px 0; }
+.namecard { margin: 0; min-height: 64px; font: 700 24px/1.2 var(--f-hand); transform: rotate(-1deg); }
+.namecard:nth-child(even) { transform: rotate(1deg); }
+.namecard.on { background: var(--ink); color: var(--paper); }
+.order { margin: 0 0 10px; padding-left: 28px; font: 700 22px/1.45 var(--f-hand); }
+.order li.me { color: var(--red); }
+
+/* 비밀 카드 — 모든 카드(시민·수상한 사람·헷갈림)가 같은 3줄 구조·크기·색 */
+.secret {
+  position: relative; display: flex; flex-direction: column; justify-content: space-between; align-items: center; text-align: center;
+  width: 100%; min-height: 300px; margin: 18px 0 12px; padding: 28px 16px 22px; font-family: var(--f-hand);
+  background: var(--paper); color: var(--sub); border: 2px solid var(--line); border-radius: 6px; transform: rotate(-1deg);
+  background-image: repeating-linear-gradient(45deg, transparent 0 9px, var(--paper-2) 9px 10px);
+  box-shadow: var(--shadow); transition: transform 0.2s;
+}
+.secret.open { background-image: none; color: var(--ink); transform: rotate(0deg); border-color: var(--ink); }
+.secret::before {
+  content: ""; position: absolute; top: -9px; left: 50%; width: 18px; height: 18px; margin-left: -9px; border-radius: 50%;
+  background: var(--pin); box-shadow: inset -2px -2px 0 rgba(0, 0, 0, 0.25), 0 2px 3px rgba(0, 0, 0, 0.35);
+}
+.secret .ct { font: 700 22px/1.2 var(--f-hand); }
+.secret .cb { font: 700 clamp(34px, 11vw, 52px)/1.2 var(--f-hand); overflow-wrap: anywhere; }
+.secret .cs { font: 400 19px/1.3 var(--f-hand); }
+.secret .timer { position: absolute; left: 0; bottom: 0; height: 6px; width: 100%; background: var(--red); transform-origin: left; animation: drain 5s linear forwards; }
+@keyframes drain { from { transform: scaleX(1); } to { transform: scaleX(0); } }
+
+/* 결과 공개 */
+.stamp { text-align: center; }
+.spyname { font: 700 44px/1.2 var(--f-hand); color: var(--red); margin: 0 0 8px; }
+
+/* 토스트·시트 */
+.toast {
+  position: fixed; left: 50%; bottom: max(20px, env(safe-area-inset-bottom, 0px)); transform: translate(-50%, 20px); opacity: 0; pointer-events: none;
+  max-width: calc(100% - 32px); background: var(--ink); color: var(--paper); padding: 12px 18px; border-radius: 6px; font-size: 15px; transition: opacity 0.2s, transform 0.2s; z-index: 20;
+}
+.toast.on { opacity: 1; transform: translate(-50%, 0); }
+.sheet {
+  position: fixed; inset: 0; z-index: 30; background: var(--scrim); display: flex; align-items: flex-end; justify-content: center;
+  padding: 16px max(16px, env(safe-area-inset-right, 0px)) max(16px, env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px));
+}
+.sheet-in { width: 100%; max-width: 480px; background: var(--paper); color: var(--ink); border: 2px solid var(--ink); border-radius: 8px; padding: 16px; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+  .secret .timer { display: none; }
+}
+
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script>
+(() => {
+"use strict";
+// 동결: 절대 수정 금지. 옛 SUS1 링크(S19 이전에 올라간 링크)가 이 순서·개수에 의존한다. 새 단어는 words.js(SUS2)에 넣는다.
+const BANK_V1 = [
+  { name: "음식", groups: [
+    ["떡볶이", "김밥", "순대", "어묵"],
+    ["짜장면", "짬뽕", "탕수육", "볶음밥"],
+    ["치킨", "피자", "족발", "보쌈"],
+    ["김치찌개", "된장찌개", "순두부찌개", "부대찌개"],
+    ["마카롱", "와플", "붕어빵", "호떡"],
+  ] },
+  { name: "편의점", groups: [
+    ["삼각김밥", "컵라면", "도시락", "핫바"],
+    ["바나나우유", "아이스커피", "에너지드링크", "이온음료"],
+    ["메로나", "쌍쌍바", "월드콘", "죠스바"],
+    ["초코바", "젤리", "감자칩", "뻥튀기"],
+    ["건전지", "보조배터리", "이어폰", "충전케이블"],
+  ] },
+  { name: "동물", groups: [
+    ["강아지", "고양이", "햄스터", "앵무새"],
+    ["기린", "코끼리", "사자", "펭귄"],
+    ["상어", "문어", "해파리", "돌고래"],
+    ["젖소", "돼지", "오리", "염소"],
+    ["매미", "모기", "나비", "개미"],
+  ] },
+  { name: "장소", groups: [
+    ["도서관", "독서실", "서점", "북카페"],
+    ["지하철", "버스정류장", "공항", "휴게소"],
+    ["포장마차", "뷔페", "푸드코트", "고깃집"],
+    ["노래방", "볼링장", "방탈출", "PC방"],
+    ["마트", "재래시장", "백화점", "아울렛"],
+  ] },
+  { name: "직업", groups: [
+    ["의사", "간호사", "약사", "물리치료사"],
+    ["경찰", "소방관", "군인", "경호원"],
+    ["작가", "화가", "가수", "배우"],
+    ["바리스타", "제빵사", "요리사", "소믈리에"],
+    ["교사", "교수", "학원강사", "급식조리사"],
+  ] },
+  { name: "직장과 학교", groups: [
+    ["월요일", "금요일", "일요일밤", "공휴일"],
+    ["회식", "워크숍", "동창회", "엠티"],
+    ["야근", "특근", "출장", "당직"],
+    ["회의", "보고서", "결재", "메일"],
+    ["중간고사", "수행평가", "조별과제", "쪽지시험"],
+  ] },
+  { name: "연애", groups: [
+    ["소개팅", "미팅", "맞선", "데이팅앱"],
+    ["100일", "발렌타인", "크리스마스", "화이트데이"],
+    ["영화관", "놀이공원", "드라이브", "한강"],
+    ["꽃다발", "목도리", "커플링", "편지"],
+    ["썸", "고백", "짝사랑", "이별"],
+  ] },
+  { name: "여행", groups: [
+    ["호텔", "펜션", "캠핑장", "게스트하우스"],
+    ["비행기", "기차", "렌터카", "크루즈"],
+    ["일본", "태국", "프랑스", "이탈리아"],
+    ["스노클링", "스키", "등산", "서핑"],
+    ["배낭", "캐리어", "여권", "목베개"],
+  ] },
+  { name: "단톡방 생활", groups: [
+    ["읽씹", "숫자1", "알림끔", "답장"],
+    ["공지", "투표", "정산", "회비"],
+    ["프사", "상메", "배경사진", "닉네임"],
+    ["강퇴", "방폭", "초대", "나가기"],
+    ["이모티콘", "짤방", "음성메시지", "캡처"],
+  ] },
+  { name: "계절과 날씨", groups: [
+    ["장마", "폭염", "열대야", "소나기"],
+    ["눈사람", "한파", "핫팩", "전기장판"],
+    ["벚꽃", "황사", "꽃샘추위", "미세먼지"],
+    ["단풍", "낙엽", "추석", "억새"],
+    ["태풍", "안개", "무지개", "천둥"],
+  ] },
+];
+
+// 현재 단어 은행 (링크 접두 SUS2). 옛 은행(SUS1)은 words-v1.js 에 동결돼 있다.
+// 확정(동결): 이 BANK 의 순서·개수·단어를 바꾸면 SUS2 링크의 제시어가 달라진다 -> 바꿔야 하면 은행을 새로 만들고 접두를 SUS3 로 올린다.
+// 카테고리 20개 x 묶음 7개 x 단어 4개 = 560단어. 카테고리 번호 = 이 배열의 위치(1부터), 0 은 "아무거나".
+// 묶음 = 같은 종류의 이웃 4단어. 헷갈림 모드는 같은 묶음의 다른 단어를 주므로, 한 줄 힌트로 갈리되 동의어·상하관계는 넣지 않는다.
+
+const BANK = [
+  { name: "음식", groups: [
+    ["떡볶이", "김밥", "순대", "어묵"],
+    ["짜장면", "짬뽕", "탕수육", "볶음밥"],
+    ["치킨", "피자", "족발", "보쌈"],
+    ["김치찌개", "된장찌개", "순두부찌개", "부대찌개"],
+    ["마카롱", "와플", "붕어빵", "호떡"],
+    ["냉면", "칼국수", "수제비", "잔치국수"],
+    ["삼겹살", "불고기", "갈비찜", "닭갈비"],
+  ] },
+  { name: "편의점", groups: [
+    ["삼각김밥", "컵라면", "도시락", "핫바"],
+    ["바나나우유", "아이스커피", "에너지드링크", "이온음료"],
+    ["슬러시", "아이스크림", "팥빙수", "얼음컵"],
+    ["초코바", "젤리", "감자칩", "뻥튀기"],
+    ["건전지", "보조배터리", "이어폰", "충전케이블"],
+    ["물티슈", "비닐봉투", "마스크", "휴지"],
+    ["삶은달걀", "샌드위치", "햄버거", "주먹밥"],
+  ] },
+  { name: "동물", groups: [
+    ["강아지", "고양이", "햄스터", "앵무새"],
+    ["기린", "코끼리", "사자", "펭귄"],
+    ["상어", "문어", "해파리", "돌고래"],
+    ["젖소", "돼지", "오리", "염소"],
+    ["매미", "모기", "나비", "개미"],
+    ["거북이", "악어", "도마뱀", "개구리"],
+    ["토끼", "다람쥐", "고슴도치", "너구리"],
+  ] },
+  { name: "장소", groups: [
+    ["도서관", "독서실", "서점", "북카페"],
+    ["지하철역", "버스정류장", "공항", "휴게소"],
+    ["포장마차", "뷔페", "푸드코트", "고깃집"],
+    ["노래방", "볼링장", "방탈출", "PC방"],
+    ["마트", "재래시장", "백화점", "아울렛"],
+    ["우체국", "은행", "주민센터", "경찰서"],
+    ["찜질방", "목욕탕", "수영장", "워터파크"],
+  ] },
+  { name: "직업", groups: [
+    ["의사", "간호사", "약사", "물리치료사"],
+    ["경찰", "소방관", "군인", "경호원"],
+    ["작가", "화가", "가수", "배우"],
+    ["바리스타", "제빵사", "요리사", "소믈리에"],
+    ["교사", "교수", "학원강사", "급식조리사"],
+    ["택배기사", "버스기사", "택시기사", "파일럿"],
+    ["농부", "어부", "목수", "광부"],
+  ] },
+  { name: "직장과 학교", groups: [
+    ["월요일", "금요일", "일요일밤", "공휴일"],
+    ["회식", "워크숍", "동창회", "엠티"],
+    ["야근", "특근", "출장", "당직"],
+    ["회의", "보고서", "결재", "메일"],
+    ["중간고사", "수행평가", "조별과제", "쪽지시험"],
+    ["입학식", "졸업식", "운동회", "소풍"],
+    ["교실", "급식실", "운동장", "교무실"],
+  ] },
+  { name: "연애", groups: [
+    ["소개팅", "미팅", "맞선", "데이팅앱"],
+    ["100일", "발렌타인", "크리스마스", "화이트데이"],
+    ["영화관", "놀이공원", "드라이브", "전시회"],
+    ["꽃다발", "목도리", "커플링", "편지"],
+    ["고백", "프러포즈", "결혼식", "상견례"],
+    ["장미", "초콜릿", "곰인형", "향수"],
+    ["노을", "야경", "불꽃놀이", "별구경"],
+  ] },
+  { name: "여행", groups: [
+    ["호텔", "펜션", "캠핑장", "게스트하우스"],
+    ["비행기", "기차", "렌터카", "크루즈"],
+    ["일본", "태국", "프랑스", "이탈리아"],
+    ["스노클링", "스키", "등산", "서핑"],
+    ["배낭", "캐리어", "여권", "목베개"],
+    ["엽서", "열쇠고리", "냉장고자석", "스노볼"],
+    ["해수욕장", "온천", "계곡", "동굴"],
+  ] },
+  { name: "계절과 날씨", groups: [
+    ["장마", "폭염", "열대야", "소나기"],
+    ["눈사람", "한파", "핫팩", "전기장판"],
+    ["벚꽃", "황사", "꽃샘추위", "개나리"],
+    ["단풍", "낙엽", "코스모스", "억새"],
+    ["태풍", "안개", "무지개", "천둥"],
+    ["우산", "우비", "양산", "선크림"],
+    ["고드름", "눈보라", "우박", "서리"],
+  ] },
+  { name: "과일", groups: [
+    ["사과", "복숭아", "자두", "살구"],
+    ["딸기", "수박", "참외", "포도"],
+    ["바나나", "파인애플", "망고", "키위"],
+    ["레몬", "오렌지", "자몽", "유자"],
+    ["체리", "블루베리", "앵두", "산딸기"],
+    ["홍시", "곶감", "대추", "석류"],
+    ["멜론", "무화과", "아보카도", "코코넛"],
+  ] },
+  { name: "채소", groups: [
+    ["양파", "대파", "마늘", "생강"],
+    ["오이", "애호박", "가지", "고추"],
+    ["배추", "상추", "시금치", "깻잎"],
+    ["감자", "고구마", "옥수수", "당근"],
+    ["브로콜리", "파프리카", "토마토", "아스파라거스"],
+    ["콩나물", "고사리", "도라지", "미나리"],
+    ["연근", "우엉", "더덕", "인삼"],
+  ] },
+  { name: "카페", groups: [
+    ["아메리카노", "에스프레소", "카푸치노", "카페모카"],
+    ["녹차", "홍차", "유자차", "레몬차"],
+    ["마들렌", "스콘", "쿠키", "크루아상"],
+    ["밀크티", "핫초코", "스무디", "에이드"],
+    ["티라미수", "푸딩", "타르트", "브라우니"],
+    ["빨대", "컵홀더", "진동벨", "머그컵"],
+    ["시럽", "휘핑크림", "연유", "시나몬"],
+  ] },
+  { name: "탈것", groups: [
+    ["오토바이", "자전거", "킥보드", "스케이트보드"],
+    ["택시", "트럭", "구급차", "소방차"],
+    ["헬리콥터", "열기구", "우주선", "글라이더"],
+    ["요트", "유람선", "잠수함", "카누"],
+    ["굴착기", "지게차", "불도저", "크레인"],
+    ["경찰차", "견인차", "캠핑카", "리무진"],
+    ["마차", "인력거", "뗏목", "썰매"],
+  ] },
+  { name: "스포츠", groups: [
+    ["축구", "야구", "농구", "배구"],
+    ["탁구", "배드민턴", "테니스", "골프"],
+    ["태권도", "유도", "검도", "복싱"],
+    ["요가", "필라테스", "헬스", "줄넘기"],
+    ["수영", "다이빙", "카약", "래프팅"],
+    ["스케이트", "스노보드", "봅슬레이", "컬링"],
+    ["마라톤", "높이뛰기", "창던지기", "역도"],
+  ] },
+  { name: "악기", groups: [
+    ["피아노", "바이올린", "첼로", "하프"],
+    ["기타", "우쿨렐레", "가야금", "해금"],
+    ["플루트", "클라리넷", "색소폰", "트럼펫"],
+    ["리코더", "하모니카", "오카리나", "단소"],
+    ["드럼", "장구", "탬버린", "트라이앵글"],
+    ["실로폰", "캐스터네츠", "심벌즈", "꽹과리"],
+    ["오르간", "아코디언", "멜로디언", "백파이프"],
+  ] },
+  { name: "옷과 패션", groups: [
+    ["청바지", "면바지", "반바지", "레깅스"],
+    ["티셔츠", "후드티", "맨투맨", "니트"],
+    ["패딩", "코트", "조끼", "바람막이"],
+    ["운동화", "구두", "슬리퍼", "장화"],
+    ["모자", "장갑", "귀마개", "선글라스"],
+    ["치마", "원피스", "정장", "한복"],
+    ["잠옷", "수영복", "교복", "앞치마"],
+  ] },
+  { name: "가전제품", groups: [
+    ["냉장고", "세탁기", "건조기", "식기세척기"],
+    ["에어컨", "선풍기", "히터", "가습기"],
+    ["전자레인지", "에어프라이어", "토스터", "전기밥솥"],
+    ["모니터", "노트북", "태블릿", "텔레비전"],
+    ["청소기", "다리미", "드라이기", "면도기"],
+    ["스피커", "헤드폰", "마이크", "라디오"],
+    ["정수기", "커피머신", "믹서기", "전기포트"],
+  ] },
+  { name: "우리 집 물건", groups: [
+    ["칫솔", "치약", "비누", "샴푸"],
+    ["베개", "이불", "침대", "담요"],
+    ["프라이팬", "냄비", "주전자", "뚝배기"],
+    ["빗자루", "걸레", "쓰레기통", "고무장갑"],
+    ["소파", "식탁", "책상", "옷장"],
+    ["거울", "벽시계", "달력", "액자"],
+    ["숟가락", "젓가락", "포크", "국자"],
+  ] },
+  { name: "문구와 학용품", groups: [
+    ["연필", "샤프", "볼펜", "형광펜"],
+    ["지우개", "수정테이프", "가위", "스테이플러"],
+    ["공책", "다이어리", "스케치북", "메모지"],
+    ["크레파스", "색연필", "물감", "사인펜"],
+    ["줄자", "각도기", "컴퍼스", "삼각자"],
+    ["필통", "책가방", "실내화", "명찰"],
+    ["클립", "압정", "고무줄", "집게"],
+  ] },
+  { name: "병원과 건강", groups: [
+    ["소아과", "치과", "안과", "피부과"],
+    ["감기", "몸살", "두통", "배탈"],
+    ["붕대", "반창고", "깁스", "파스"],
+    ["체온계", "청진기", "혈압계", "주사기"],
+    ["알약", "물약", "연고", "안약"],
+    ["응급실", "입원실", "진료실", "약국"],
+    ["콧물", "기침", "재채기", "딸꾹질"],
+  ] },
+];
+
+/** 링크 접두의 은행 번호. 새로 만드는 판은 항상 이 은행을 쓴다 (ui.js a2) */
+const CURRENT_BANK = 2;
+/** 게임이 쓰는 은행: bank 필드가 없으면 옛 은행(SUS1), 2 면 현재 은행 */
+const bankOf = (g) => (g.bank === 2 ? BANK : BANK_V1);
+
+// 게임 코드 인코딩/디코딩 (순수 함수, DOM 없음)
+// 토큰: SUS<은행>.<base64url(utf8("mode~cat~seed~round~이름1|이름2|…"))><체크섬3자>
+// 링크: <주소>#SUS<은행>-d<본문 이스케이프>-e   (영문·숫자·하이픈만, 끝 "-e" 는 종결자)
+// 접두의 숫자 = 단어 은행. SUS1 = 옛 은행(words-v1.js, 동결), SUS2 = 현재 은행(words.js). 본문 형식·체크섬은 같다.
+// 게임 객체의 bank 필드: 없으면 1(옛 은행), 2 면 새 은행.
+const SUPPORTED = [1, 2];
+const prefixOf = (bank) => "SUS" + bank + ".";
+const B64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+const NAME_UNITS = 6;
+const NAME_BYTES = 18;
+const NAMES_BYTES = 120;
+const MIN_PLAYERS = 3;
+const MAX_PLAYERS = 8;
+const ROUND_MAX = 99;
+const INPUT_MAX = 20000;
+const LINK_MAX = 230; // 링크 해시(토큰 이스케이프 + "-e") 길이 상한
+
+function b64e(bytes) {
+  let o = "";
+  for (let i = 0; i < bytes.length; i += 3) {
+    const n = (bytes[i] << 16) | ((bytes[i + 1] || 0) << 8) | (bytes[i + 2] || 0);
+    o += B64[(n >> 18) & 63] + B64[(n >> 12) & 63];
+    if (i + 1 < bytes.length) o += B64[(n >> 6) & 63];
+    if (i + 2 < bytes.length) o += B64[n & 63];
+  }
+  return o;
+}
+
+function b64d(s) {
+  if (s.length % 4 === 1) return null;
+  const out = [];
+  let buf = 0, bits = 0;
+  for (const ch of s) {
+    const v = B64.indexOf(ch);
+    if (v < 0) return null;
+    buf = (buf << 6) | v;
+    bits += 6;
+    if (bits >= 8) { bits -= 8; out.push((buf >> bits) & 255); buf &= (1 << bits) - 1; }
+  }
+  return Uint8Array.from(out);
+}
+
+function checksum(s) {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 0x01000193);
+  h >>>= 0;
+  return B64[(h >> 12) & 63] + B64[(h >> 6) & 63] + B64[h & 63];
+}
+
+const byteLen = (s) => new TextEncoder().encode(s).length;
+
+const FORBID = /[~|,\u0000-\u001f\u007f‎‏‪-‮⁦-⁩؜]/g;
+
+/** 금지 문자(구분·제어·방향)를 지우고 공백을 정리한다. 글자 수는 건드리지 않는다 (브라우저와 무관하게 같은 결과) */
+function cleanName(s) {
+  return String(s ?? "").replace(FORBID, "").replace(/\s+/g, " ").trim();
+}
+
+/** 이름 입력 정리: cleanName 후 6글자(자소 단위)·18바이트 이내로 자른다. 입력 단계(a1)에서만 쓴다 */
+function sanitizeName(s) {
+  const clean = cleanName(s);
+  let units;
+  if (typeof Intl !== "undefined" && Intl.Segmenter) {
+    units = Array.from(new Intl.Segmenter("ko", { granularity: "grapheme" }).segment(clean), (x) => x.segment);
+  } else units = Array.from(clean);
+  let out = "", n = 0;
+  for (const u of units) {
+    if (n >= NAME_UNITS || byteLen(out + u) > NAME_BYTES) break;
+    out += u; n++;
+  }
+  return out.trim();
+}
+
+/** 토큰 -> 링크용(영문·숫자·하이픈만): "-"->"--", "_"->"-u", "."->"-d" */
+function toLinkToken(token) {
+  return String(token).replace(/[-_.]/g, (c) => (c === "-" ? "--" : c === "_" ? "-u" : "-d"));
+}
+
+/** 링크용 -> 토큰. 모르는 이스케이프("-e" 종결자 포함)나 다른 글자에서 멈춘다 */
+function fromLinkToken(link) {
+  const s = String(link ?? "");
+  let o = "";
+  for (let i = 0; i < s.length; i++) {
+    const c = s[i];
+    if (c !== "-") { if (!/[A-Za-z0-9]/.test(c)) break; o += c; continue; }
+    const n = s[i + 1];
+    if (n === "-") o += "-"; else if (n === "u") o += "_"; else if (n === "d") o += "."; else break;
+    i++;
+  }
+  return o;
+}
+
+/** 주소의 hash/search 에서 게임 토큰만 뽑는다 (예외 없음). 없으면 "" */
+function tokenFromLocation(hash, search) {
+  const src = String(hash ?? "") + " " + String(search ?? "");
+  const m = /SUS\d+\.[A-Za-z0-9_-]+/.exec(src);
+  if (m) return m[0];
+  const l = /SUS\d+-d[A-Za-z0-9-]*/.exec(src);
+  return l ? fromLinkToken(l[0]) : "";
+}
+
+const rawOf = (g) => `${g.mode}~${g.cat}~${g.seed}~${g.round}~${g.names.join("|")}`;
+function tokenOf(g) {
+  const body = b64e(new TextEncoder().encode(rawOf(g)));
+  return prefixOf(g.bank ?? 1) + body + checksum(body);
+}
+/** 링크 해시 길이 (유효성 검사 없음, 필드가 형식에 맞다고 가정) */
+const linkLength = (g) => toLinkToken(tokenOf(g)).length + 2;
+
+/**
+ * game = {mode:0|1|2, cat:0..99, seed:"6자", round:1..99, names:string[3..8]}
+ * 이름은 글자 수를 다시 세지 않는다 (Intl.Segmenter 유무로 결과가 갈리지 않게). 6글자 제한은 입력 단계(a1) 몫.
+ * 링크 해시가 LINK_MAX 를 넘으면 거절한다.
+ */
+function validGame(g) {
+  if (!g || !Array.isArray(g.names)) return false;
+  if (g.bank !== undefined && g.bank !== 2) return false; // 옛 은행은 필드 없음으로만 표현한다 (왕복 표현 하나)
+  if (!Number.isInteger(g.mode) || g.mode < 0 || g.mode > 2) return false;
+  if (!Number.isInteger(g.cat) || g.cat < 0 || g.cat > 99) return false;
+  if (typeof g.seed !== "string" || !/^[A-Za-z0-9]{6}$/.test(g.seed)) return false;
+  if (!Number.isInteger(g.round) || g.round < 1 || g.round > ROUND_MAX) return false;
+  const n = g.names;
+  if (n.length < MIN_PLAYERS || n.length > MAX_PLAYERS) return false;
+  if (!n.every((x) => typeof x === "string" && x !== "" && cleanName(x) === x && byteLen(x) <= NAME_BYTES)) return false;
+  if (new Set(n).size !== n.length) return false;
+  return byteLen(n.join("")) <= NAMES_BYTES && linkLength(g) <= LINK_MAX;
+}
+
+/** game -> "SUS1.xxxx" / "SUS2.xxxx" (잘못된 입력이면 throw) */
+function encodeGame(g) {
+  if (!validGame(g)) throw new Error("invalid game");
+  return tokenOf(g);
+}
+
+function decodeBody(body, bank) {
+  if (body.length < 8) return null;
+  const data = body.slice(0, -3);
+  if (checksum(data) !== body.slice(-3)) return null;
+  const bytes = b64d(data);
+  if (!bytes) return null;
+  let raw;
+  try { raw = new TextDecoder("utf-8", { fatal: true }).decode(bytes); } catch { return null; }
+  const p = raw.split("~");
+  if (p.length !== 5) return null;
+  if (!/^[0-9]+$/.test(p[0]) || !/^[0-9]+$/.test(p[1]) || !/^[0-9]+$/.test(p[3])) return null;
+  const g = { mode: Number(p[0]), cat: Number(p[1]), seed: p[2], round: Number(p[3]), names: p[4].split("|") };
+  if (bank !== 1) g.bank = bank;
+  return validGame(g) ? g : null;
+}
+
+/** 본문 후보(tight)를 먼저, 안 되면 공백을 걷어낸 글(compact)을 짧은 쪽으로 줄여 가며 푼다 */
+function tryBodies(tight, compact, bank) {
+  const PREFIX = prefixOf(bank);
+  let game = decodeBody(tight, bank);
+  if (game) return { ok: true, game, token: PREFIX + tight };
+  for (let len = Math.min(compact.length, 600); len >= 8; len--) {
+    const body = compact.slice(0, len);
+    game = decodeBody(body, bank);
+    if (game) return { ok: true, game, token: PREFIX + body };
+  }
+  return null;
+}
+
+/**
+ * 임의의 텍스트(메시지 통째, URL, 잡담 섞임)에서 게임을 찾는다.
+ * 토큰("SUS1.…"·"SUS2.…")과 링크 모양("SUS2-d…")을 모두 찾고, 여러 개면 맨 마지막(가장 최근) 유효한 것을 고른다.
+ * 링크 모양은 가운데가 줄바꿈·공백으로 끊겨도 공백을 걷어낸 뒤 푼다.
+ * 성공: {ok:true, game, token}  실패: {ok:false, error:"none"|"version"|"broken"}
+ */
+function decodeGame(text) {
+  const src = String(text ?? "").slice(0, INPUT_MAX);
+  const starts = [...src.matchAll(/SUS(\d+)(\.|-d)/g)].slice(-200);
+  let broken = false, version = false;
+  for (let i = starts.length - 1; i >= 0; i--) {
+    const m = starts[i];
+    const bank = Number(m[1]);
+    if (!SUPPORTED.includes(bank)) { version = true; continue; }
+    const seg = src.slice(m.index + m[0].length, i + 1 < starts.length ? starts[i + 1].index : src.length);
+    let r;
+    if (m[2] === ".") {
+      r = tryBodies(/^[A-Za-z0-9_-]*/.exec(seg)[0], /^[A-Za-z0-9_\-\s]*/.exec(seg)[0].replace(/\s+/g, ""), bank);
+    } else {
+      const body = fromLinkToken(/^[A-Za-z0-9\-\s]*/.exec(seg)[0].replace(/\s+/g, ""));
+      r = tryBodies(body, body, bank);
+    }
+    if (r) return r;
+    broken = true;
+  }
+  return { ok: false, error: broken ? "broken" : version ? "version" : "none" };
+}
+
+/** 링크: 끝에 종결자 -e. 마지막 글자가 하이픈이어서 메신저가 떼어 내는 일을 막는다 */
+function buildLink(base, game) {
+  return `${String(base).split("#")[0]}#${toLinkToken(encodeGame(game))}-e`;
+}
+
+// 결정적 도출: 같은 (seed, round, names) 면 모든 폰에서 같은 결과. DOM 없음.
+
+
+function fnv1a(s) {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 0x01000193);
+  return h >>> 0;
+}
+
+function mulberry32(a) {
+  return function () {
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function stream(g, salt) {
+  const r = mulberry32(fnv1a(`${salt}|${g.seed}|${g.round}|${g.names.join("|")}`));
+  r(); r();
+  return r;
+}
+const pickInt = (r, n) => Math.floor(r() * n);
+
+function shuffleSeeded(arr, r) {
+  const a = arr.slice();
+  for (let i = a.length - 1; i > 0; i--) { const j = pickInt(r, i + 1); [a[i], a[j]] = [a[j], a[i]]; }
+  return a;
+}
+
+const SURPRISE_CONFUSE = 1 / 3; // 깜짝 모드에서 헷갈림 판이 될 확률
+
+/**
+ * derive(game) -> {confuse, catName, word, confuseWord, spy, spyName, order}
+ * spy 는 names 의 번호, order 는 이름 순열. 수상한 사람·순서·단어는 서로 다른 난수열.
+ */
+function derive(g) {
+  const n = g.names.length;
+  const confuse = g.mode === 2 ? true : g.mode === 1 ? false : stream(g, "mode")() < SURPRISE_CONFUSE;
+  const rc = stream(g, "word");
+  const bank = bankOf(g);
+  const cat = g.cat >= 1 && g.cat <= bank.length ? bank[g.cat - 1] : bank[pickInt(rc, bank.length)];
+  const group = cat.groups[pickInt(rc, cat.groups.length)];
+  const wi = pickInt(rc, group.length);
+  const ci = (wi + 1 + pickInt(rc, group.length - 1)) % group.length;
+  const spy = pickInt(stream(g, "spy"), n);
+  return {
+    confuse,
+    catName: cat.name,
+    word: group[wi],
+    confuseWord: group[ci],
+    spy,
+    spyName: g.names[spy],
+    order: shuffleSeeded(g.names, stream(g, "order")),
+  };
+}
+
+/** 내 카드: 모든 종류가 같은 3줄 구조 {top, big, bottom} 라서 어깨너머로 구분되지 않는다 */
+function cardFor(g, d, name) {
+  const isSpy = name === d.spyName;
+  const bottom = `카테고리 · ${d.catName}`;
+  if (isSpy && !d.confuse) return { top: "당신은", big: "수상한 사람", bottom };
+  return { top: "제시어", big: isSpy ? d.confuseWord : d.word, bottom };
+}
+
+const B62 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
+function seedFrom(s) {
+  let o = "";
+  for (const h0 of [fnv1a(s), fnv1a(s + "#2")]) {
+    let h = h0;
+    for (let i = 0; i < 3; i++) { o += B62[h % 62]; h = Math.floor(h / 62); }
+  }
+  return o;
+}
+const newSeed = () => {
+  let o = "";
+  for (let i = 0; i < 6; i++) o += B62[Math.floor((typeof crypto !== "undefined" && crypto.getRandomValues ? crypto.getRandomValues(new Uint32Array(1))[0] / 4294967296 : Math.random()) * 62)];
+  return o;
+};
+
+/** 링크 길이 한도 때문에 후보가 거절되면, 같은 규칙으로 시드를 다시 파생해 맞는 것을 찾는다 (결정적, 드문 경우) */
+function fitSeed(cand, base) {
+  if (validGame(cand)) return cand;
+  for (let k = 1; k <= 50; k++) {
+    const c = { ...cand, seed: seedFrom(`${base}#fit${k}`) };
+    if (validGame(c)) return c;
+  }
+  return null;
+}
+
+/** 다음 판: 판 번호만 +1 (결정적). 99판 다음은 시드를 새로 파생해 1판으로 */
+function nextGame(g) {
+  if (g.round < ROUND_MAX) return fitSeed({ ...g, round: g.round + 1 }, `bump|${g.seed}|${g.round}`) || { ...g, round: g.round + 1 };
+  const base = `next|${g.seed}|${g.round}`;
+  return fitSeed({ ...g, seed: seedFrom(base), round: 1 }, base) || { ...g, seed: seedFrom(base), round: 1 };
+}
+
+/** 안 온 사람을 빼고 새 판: 시드 = hash(seed, round, 뺀 이름) 라 같은 사람을 빼면 같은 링크. 못 만들면 null */
+function dropPlayers(g, removed) {
+  const rm = new Set(removed);
+  const names = g.names.filter((x) => !rm.has(x));
+  if (names.length === g.names.length || names.length < MIN_PLAYERS) return null;
+  const key = [...rm].filter((x) => g.names.includes(x)).sort().join("|");
+  const base = `drop|${g.seed}|${g.round}|${key}`;
+  return fitSeed({ ...g, seed: seedFrom(base), round: 1, names }, base);
+}
+
+/** 게임 단위 키: 판이 바뀌어도 같다 (이름 잠금용) */
+const gameKey = (g) => fnv1a(`${g.seed}|${g.names.join("|")}`).toString(36);
+
+/**
+ * 한 판에 카드 한 장. openedBy: 이 폰이 이 판에서 카드를 연 이름(없으면 ""), me: 지금 이름.
+ * 카드를 열기 전에만 이름을 바꿀 수 있고, 연 뒤에는 그 이름 카드만 다시 볼 수 있다
+ * (이름을 바꿔 남의 카드를 보고 돌아오는 길을 막는다).
+ */
+function cardAccess(openedBy, me) {
+  if (!openedBy) return { show: true, rename: true };
+  return { show: openedBy === me, rename: false };
+}
+
+/** 받침 유무로 조사를 붙인다. pair: "을/를" "은/는" "이/가" "과/와" "으로/로". 영문 등 판단이 안 되면 "를(을)" 식으로 둘 다 */
+function withJosa(word, pair) {
+  const [a, b] = pair.split("/");
+  const last = String(word).slice(-1);
+  const c = last.charCodeAt(0);
+  let jong = -1;
+  if (c >= 0xac00 && c <= 0xd7a3) jong = (c - 0xac00) % 28;
+  else if (/[0-9]/.test(last)) jong = "013678".includes(last) ? 1 : 0;
+  if (jong < 0) return word + b + "(" + a + ")";
+  const has = pair === "으로/로" ? jong !== 0 && jong !== 8 : jong !== 0;
+  return word + (has ? a : b);
+}
+
+// ---------- 단톡방에 올리는 문구 (여러 명이 올려도 같은 글) ----------
+const callText = () => "🙋 지금 5분 할 사람? 수상한 단톡방 한 판 해요! 손 들면 이름 넣어서 링크 보낼게요";
+/** 입장 알리기 규칙 한 덩이. 초대 글·규칙·j1 이 같은 뜻을 말한다 (round: 이 판 번호) */
+const checkinRule = (round = 1) =>
+  `이름을 고른 뒤 카드를 열기 전에 단톡방에 ‘✋ ${round}판 내이름 들어왔어요’ 한 줄 먼저! 이 판 링크가 올라온 뒤에 같은 이름 줄이 이미 있으면 카드를 열지 말고 단톡방에 말해요. 내가 잘못 골랐다면 카드를 열기 전에 ‘이름 잘못 골랐어요’로 바로잡아요.`;
+/** j2 입장 알리기 카드의 안내 (같은 뜻, 줄은 아래 버튼으로 올린다) */
+const CHECKIN_SUB = "카드를 열기 전에 올려요. 이 판 링크가 올라온 뒤에 같은 이름 줄이 이미 있으면 카드를 열지 말고 단톡방에 말해요. 내가 잘못 골랐다면 카드를 열기 전에 ‘이름 잘못 골랐어요’로 바로잡아요.";
+const inviteText = (g, link) =>
+  `🕵️ 수상한 단톡방 ${g.names.length}명 모여라!\n우리 중 딱 한 명만 다른 단어를 받았어요. 링크를 열고 ${checkinRule(g.round)} (남의 카드를 보면 반칙!)\n👉 ${link}`;
+/** 카드를 열기 전에 올리는 선점 한 줄 (판 번호 포함: 지난 판의 줄과 섞이지 않게). 이름을 바꾼 적이 있으면 횟수를 덧붙인다 */
+const checkinText = (name, renames = 0, round = 1) => `✋ ${round}판 ${name} 들어왔어요${renames > 0 ? ` (이름 바꿈 ${renames}회)` : ""}`;
+/** 이름이 겹쳐 판을 버릴 때 올리는 글 (비밀 없음). nx: 다음 판 */
+const dupText = (g, nx, link) =>
+  `🔁 이름이 겹쳐서 ${g.round}판은 무효! ${nx.round}판 링크 👉 ${link}\n남의 이름을 잘못 고른 사람은 카드를 누르기 전에 ‘이름 잘못 골랐어요’부터 눌러 주세요.\n위에 올라온 ${g.round}판 링크는 누르지 말고 이 링크로 들어와요. 아직 안 연 사람도요.`;
+const FINISH_NOTE = "힌트가 끝나면 가장 수상한 사람을 골라 투표해요. ‘투표하기’로 만든 한 줄을 단톡방에 올려도 되고, 이름만 써서 투표해도 돼요. 표가 가장 많은 사람이 지목되고(동점이면 모두), 지목된 사람은 폰에서 제시어를 한 번 도전해요(정답 여부는 결과 공개 때 알려져요). 도전 완료 줄 대신 말로 ‘했어요’만 해도 돼요. 지목된 사람이 모두 도전을 마치면 다 같이 ‘결과 공개’를 누르고, 수상한 사람은 결과 줄을 올려요. 일찍 누르면 제시어가 보여서 그 판은 도전할 수 없어요!";
+/** 규칙 목록. home: 홈 화면에서만 보인다 */
+const RULES = [
+  { home: true, text: `링크를 열고 내 이름을 눌러 비밀 카드를 봐요. 한 명만 다른 단어(또는 제시어 없음)를 받아요. ${checkinRule(1)}` },
+  { text: "정해진 순서대로 단톡방에 힌트를 한 줄씩, 2바퀴. 제시어를 직접 말하면 반칙!" },
+  { text: FINISH_NOTE },
+  { text: "수상한 사람이 지목되지 않았거나 지목돼도 제시어를 맞히면 수상한 사람 승, 지목된 수상한 사람이 못 맞히면 시민 승이에요. 표가 한 장도 없으면 지목 없음이에요." },
+];
+const orderText = (g, d) =>
+  `🕵️ 수상한 단톡방 ${g.round}판 · ${d.catName} · 순서 ${d.order.join("→")}\n힌트는 한 줄씩 2바퀴, 제시어를 직접 말하면 반칙! 다 돌았으면 앱에서 투표하기! 지목된 사람이 도전을 마친 뒤에 다 같이 결과 공개!`;
+const resultText = (g, d, link) =>
+  `🔓 ${g.round}판: 수상한 사람은 ${d.spyName}님! 제시어는 ${d.word}${d.confuse ? ` (${d.spyName}님 카드는 ${d.confuseWord})` : ""}\n${d.confuse ? `${d.spyName}님, 언제 눈치챘어요?` : `${d.spyName}님, 들킬 뻔한 순간은?`} 🙋 맞힌 사람은 손!\n다음 판 👉 ${link}`;
+
+/** 이 폰에 더 큰 판 번호의 같은 게임(같은 시드·같은 이름)이 있으면 그 판(last)을, 아니면 null. 누른 링크(link)와 비교한다 */
+function newerLastGame(last, link) {
+  if (!last || !link || gameKey(last) !== gameKey(link)) return null;
+  return last.round > link.round ? last : null;
+}
+const dropText = (g, removed, link) =>
+  `🕵️ 수상한 단톡방 새 판 · ${removed.join(", ")}님 빼고 ${g.names.length}명\n위에 올라온 입장 줄은 지난 판 거예요. 이 글 아래 줄만 봐요.\n👉 ${link}`;
+
+// 투표 줄·맞히기 판정. 순수 함수만 (DOM·저장소 없음). 표는 단톡방 말풍선이 모은다.
+
+/** 투표 줄: 판 번호가 들어가 지난 판 줄과 섞이지 않는다. 모드·수상한 사람·제시어는 담지 않는다 */
+const ballotText = (g, voter, target) => `🗳️ ${g.round}판 ${voter} → ${target}`;
+
+/** 공백·구두점·대소문자를 없앤다 (글자와 숫자만 남김) */
+const normGuess = (s) => String(s ?? "").normalize("NFC").toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
+
+const ENDINGS = ["이요", "요", "이에요", "에요", "예요", "이야", "야", "입니다", "이다", "임", "이죠", "죠"];
+
+/**
+ * 흔한 다른 철자 (정답 단어 -> 같이 정답으로 인정할 글). 옛 은행(words-v1.js)과 새 은행(words.js)이 함께 쓰는 전역 표라서 옛 단어의 별칭(죠스바·프사·상메 등)도 지우지 않는다. 단어 은행은 건드리지 않는다 (링크 호환).
+ * 찌개 -> 찌게 는 aliasesOf 가 규칙으로 더한다.
+ */
+const ALIASES = {
+  "워크숍": ["워크샵"], "캡처": ["캡쳐"], "렌터카": ["렌트카"], "아울렛": ["아웃렛"], "발렌타인": ["밸런타인", "발렌타인데이", "밸런타인데이"],
+  "PC방": ["피시방", "피씨방"], "엠티": ["MT"], "죠스바": ["조스바"], "100일": ["백일"],
+  "짜장면": ["자장면"], "어묵": ["오뎅"], "고깃집": ["고기집"], "음성메시지": ["음성메세지"], "이탈리아": ["이태리"],
+  "프사": ["프로필사진"], "상메": ["상태메시지"], "놀이공원": ["놀이동산"], "스노클링": ["스노쿨링"], "소믈리에": ["소물리에"], "메일": ["이메일"],
+  // S19 새 은행(SUS2) 단어용
+  "에어컨": ["에어콘"], "텔레비전": ["텔레비젼","티비","TV"], "초콜릿": ["초콜렛","쵸콜릿"], "프러포즈": ["프로포즈"], "크루아상": ["크로와상","크로아상"], "플루트": ["플룻"], "색소폰": ["섹소폰"],
+  "탬버린": ["템버린"], "깁스": ["기브스"], "스테이플러": ["스태플러","호치키스"], "컴퍼스": ["콤파스"], "삶은달걀": ["삶은계란"], "우쿨렐레": ["우쿠렐레"], "드라이기": ["드라이어","헤어드라이어"],
+  "전자레인지": ["전자렌지"], "에어프라이어": ["에어프라이기"], "전기밥솥": ["밥솥"], "소파": ["쇼파"], "딸꾹질": ["딸국질"], "멜론": ["메론"], "아코디언": ["아코디온"], "멜로디언": ["멜로디온"],
+  "선글라스": ["썬글라스"], "선크림": ["썬크림"], "슬러시": ["슬러쉬"], "비닐봉투": ["비닐봉지"], "굴착기": ["포클레인","포크레인"], "헬리콥터": ["헬기"], "카페모카": ["모카"], "카푸치노": ["카프치노"],
+  "배드민턴": ["베드민턴"], "복싱": ["권투"], "태블릿": ["타블렛"], "스노볼": ["스노우볼"], "스노보드": ["스노우보드"], "크리스마스": ["성탄절"], "명찰": ["이름표"], "열쇠고리": ["키링"], "압정": ["압핀"],
+  "소아과": ["소아청소년과"], "티라미수": ["티라미스"], "킥보드": ["퀵보드"],
+  "조별과제": ["팀플","조모임"], "주민센터": ["동사무소"], "재래시장": ["전통시장"], "견인차": ["렉카"], "베개": ["배게"], "홍시": ["연시"], "헬스": ["헬스장"], "지하철역": ["지하철"],
+};
+const aliasesOf = (word) => [...(ALIASES[word] || []), ...(word.endsWith("찌개") ? [word.slice(0, -2) + "찌게"] : [])];
+
+/** 입력한 글이 이 단어의 정답인가 (정규화 뒤 완전 일치, 또는 허용 어미만 덧붙임). 부분 문자열 일치는 쓰지 않는다 (후보를 늘어놓는 편법 방지) */
+function guessMatches(word, text) {
+  const t = normGuess(text);
+  if (!t) return false;
+  return [word, ...aliasesOf(word)].map(normGuess).some((w) => t === w || (t.startsWith(w) && ENDINGS.includes(t.slice(w.length))));
+}
+
+/** 정답이면 true (boolean 만 돌려준다). 결과 공개 화면(j4)에서만 부른다 */
+const judgeGuess = (g, text) => guessMatches(derive(g).word, text);
+
+/** 도전을 마쳤다는 줄. 입력한 글도 정답 여부도 싣지 않는다 (결과 공개 전에 올려도 새는 것이 없다) */
+const doneText = (g, name) => `🎯 ${g.round}판 ${name}님 제시어 도전 완료`;
+
+/** 결과 줄 (결과 공개 뒤에 올림). 입력한 글을 싣지 않는다: 동점으로 여럿이 지목돼도 먼저 올린 줄로 제시어가 새지 않는다 */
+const guessText = (g, name, right) => `🎯 ${g.round}판 ${name}님 도전 → ${right ? "정답!" : "오답"}`;
+
+/** 승패 표 (화면 안내·테스트용; 앱이 점수를 세지는 않는다). pointed: 지목된 이름들, guessRight: 수상한 사람의 맞히기 결과 */
+function outcome(g, pointed, guessRight) {
+  const spy = derive(g).spyName;
+  return pointed.includes(spy) && !guessRight ? "citizens" : "spy";
+}
+
+// 실시간 규칙 (S20). DOM·네트워크·저장소 없음. 타이머만 주입받는다.
+// 이벤트는 이름과 표만 싣는다: 제시어·수상한 사람·모드·카드·맞힌 글은 절대 담지 않는다.
+
+const LIVE_V = 1;
+/** 마감을 처음 받은 뒤 기다리는 시간. 그사이 온 다른 마감·표까지 넣어 다시 판정한다 */
+const SETTLE_MS = 2000;
+const NAME_MAX = 12;
+
+/** 한 방(시드+이름)의 중계 주제. 이름·제시어가 그대로 들어 있지 않다. 판 번호는 메시지 r 에 있다 */
+const topicFor = (g) =>
+  "sus-" + fnv1a(`live-a|${g.seed}|${g.names.join("|")}`).toString(36) + fnv1a(`live-b|${g.names.join("|")}|${g.seed}`).toString(36);
+
+// ---------- 이벤트 만들기 (키는 v,k,r,a,b,t 뿐) ----------
+const voteEvent = (g, a, b) => ({ v: LIVE_V, k: "vote", r: g.round, a, b });
+const doneEvent = (g, a) => ({ v: LIVE_V, k: "done", r: g.round, a });
+const closeEvent = (g, t) => ({ v: LIVE_V, k: "close", r: g.round, t: [...t] });
+
+const isName = (x) => typeof x === "string" && x.length > 0 && x.length <= NAME_MAX;
+
+/** 중계에서 받은 글(JSON 문자열)을 검사해 정규화. 모양이 틀리면 null (예외를 던지지 않는다). 알 수 없는 필드는 버린다 */
+function parseEvent(text) {
+  let o;
+  try { o = typeof text === "string" ? JSON.parse(text) : text; } catch { return null; }
+  if (!o || typeof o !== "object" || o.v !== LIVE_V) return null;
+  if (!Number.isInteger(o.r) || o.r < 1 || o.r > 99) return null;
+  if (o.k === "vote") return isName(o.a) && isName(o.b) ? { v: LIVE_V, k: "vote", r: o.r, a: o.a, b: o.b } : null;
+  if (o.k === "done") return isName(o.a) ? { v: LIVE_V, k: "done", r: o.r, a: o.a } : null;
+  if (o.k === "close") return Array.isArray(o.t) && o.t.length >= 1 && o.t.length <= 8 && o.t.every(isName) ? { v: LIVE_V, k: "close", r: o.r, t: [...o.t] } : null;
+  return null;
+}
+
+const byTime = (x, y) => (x.time - y.time) || (x.id < y.id ? -1 : x.id > y.id ? 1 : 0);
+
+/**
+ * items: [{id, time, ev}] (ev 는 parseEvent 결과). 결과는 받은 항목의 "집합"과 중계 서버 시각(time)만으로 정해진다 (도착 순서·수신 시각과 무관).
+ * opts.settled: 마감 정착 시간이 지났는가. opts.prev: 이미 확정된 지목(있으면 그대로 돌려준다: 되돌리지 않음)
+ * 마감: 마감 시각 이전(같은 초 포함) 표가 N/2장 이상일 때만 유효. 가장 이른 유효 마감 하나만 쓰고, 마감에 실린 대상 t 는 판정에 쓰지 않는다.
+ * 유효한 마감이 있으면 time 이 마감.time 보다 늦은 표는 아예 세지 않는다. 투표자마다 시간순 첫 표만 인정.
+ * 지목 규칙(위 표만으로): 과반수(N/2 초과)면 즉시 > 전원 투표면 최다 득표(동점 모두) > 마감(정착 뒤, 최다 득표 동점 모두)
+ */
+function reduce(g, items, opts = {}) {
+  const names = g.names, N = names.length, has = new Set(names);
+  const list = items.filter((it) => it && it.ev && it.ev.r === g.round).slice().sort(byTime);
+  const first = new Map(); // 투표자 -> {time, b} (시간순 첫 표)
+  const dones = new Set();
+  const closes = [];
+  for (const { ev, time } of list) {
+    if (ev.k === "vote") { if (has.has(ev.a) && has.has(ev.b) && ev.a !== ev.b && !first.has(ev.a)) first.set(ev.a, { time, b: ev.b }); }
+    else if (ev.k === "done") { if (has.has(ev.a)) dones.add(ev.a); }
+    else if (ev.k === "close") closes.push(time);
+  }
+  const upTo = (cut) => [...first.entries()].filter(([, v]) => v.time <= cut);
+  let close = null;
+  for (const t of closes) { const c = upTo(t).length; if (c > 0 && c * 2 >= N) { close = { time: t }; break; } }
+  const votes = new Map((close ? upTo(close.time) : [...first.entries()]).map(([a, v]) => [a, v.b]));
+  const tally = {};
+  for (const t of votes.values()) tally[t] = (tally[t] || 0) + 1;
+  const max = Math.max(0, ...Object.values(tally));
+  const top = names.filter((n) => tally[n] === max && max > 0);
+  let pointed = [], by = "";
+  if (opts.prev && opts.prev.length) { pointed = opts.prev.slice(); by = "latched"; }
+  else if (top.length === 1 && max * 2 > N) { pointed = top; by = "majority"; }
+  else if (votes.size === N && top.length) { pointed = top; by = "all"; }
+  else if (close && opts.settled) { pointed = top.slice(); by = "close"; }
+  const voted = names.filter((n) => votes.has(n));
+  const missing = names.filter((n) => !votes.has(n));
+  const none = pointed.length === 0;
+  return {
+    N, count: votes.size, voted, missing, tally, pointed, by,
+    closed: !!close,
+    closePending: none && !!close,
+    // 마감 버튼: 표가 N/2장 이상이고, 아직 지목도 마감도 없을 때만
+    canClose: none && !close && votes.size > 0 && votes.size * 2 >= N,
+    closeTargets: top.slice(),
+    dones: names.filter((n) => dones.has(n)),
+    doneAll: !none && pointed.every((n) => dones.has(n)),
+  };
+}
+
+/** "투표 3/5명" 같은 한 줄 */
+const progressText = (res) => `투표 ${res.count}/${res.N}명`;
+const pointedText = (res) => `${res.pointed.join(", ")}님이 지목됐어요 (표 ${res.tally[res.pointed[0]] || 0}/${res.N})`;
+
+/**
+ * 한 폰의 방 상태. 이벤트를 모으고, 지목은 한 번 나오면 판마다 고정하고, 마감은 SETTLE_MS 뒤에 반영한다.
+ * 주입: now(), setTimer(fn, ms) -> handle, clearTimer(handle), onChange(res). 같은 주제의 모든 판 이벤트를 보관한다
+ */
+function makeRoom({ game, now = Date.now, setTimer = setTimeout, clearTimer = clearTimeout, onChange = () => {} }) {
+  const items = new Map();
+  const per = new Map(); // 판 번호 -> {latch, settleAt}
+  let g = game, timer = null, last = "";
+  const st = () => {
+    const r = g.round;
+    if (!per.has(r)) per.set(r, { latch: [], settleAt: 0 });
+    return per.get(r);
+  };
+  const eval_ = (mode = "notify") => { // notify: 바뀌었으면 알림 / sync: 알림 없이 기준만 갱신 / peek: 계산만
+    const s = st();
+    const all = [...items.values()];
+    const res = reduce(g, all, { settled: s.settleAt > 0 && now() >= s.settleAt, prev: s.latch });
+    if (res.closed && !s.settleAt) { s.settleAt = now() + SETTLE_MS; arm(); } // 유효한 마감을 처음 본 순간부터 센다 (같은 초 표가 늦게 닿는 것을 기다림)
+    if (res.pointed.length && !s.latch.length) s.latch = res.pointed.slice();
+    const key = JSON.stringify(res);
+    if (mode === "peek") return res;
+    if (key !== last) { last = key; if (mode === "notify") onChange(res); }
+    return res;
+  };
+  const arm = () => {
+    const s = st();
+    if (timer) { clearTimer(timer); timer = null; }
+    if (s.settleAt > 0 && !s.latch.length) {
+      const wait = s.settleAt - now();
+      if (wait > 0) timer = setTimer(() => { timer = null; eval_(); }, wait + 1);
+    }
+  };
+  return {
+    /** item: {id, time, ev}. 같은 id 는 한 번만 */
+    add(item) {
+      if (!item || !item.ev || items.has(item.id)) return;
+      items.set(item.id, item);
+      eval_();
+    },
+    /** 판이 바뀌었다 (같은 주제 안). 모든 판의 이벤트를 그대로 둔다 */
+    setGame(next) { if (next.round !== g.round) last = ""; g = next; const r = eval_("sync"); arm(); return r; },
+    result() { return eval_("peek"); },
+    size: () => items.size,
+    dispose() { if (timer) clearTimer(timer); timer = null; },
+  };
+}
+
+// 중계 연결 (S20): 공개 중계(ntfy 호환)에 게시하고 구독한다. 이 파일은 빌드에 --live-relay 가 있을 때만 이어 붙는다.
+// fetch·EventSource·타이머·시계를 모두 주입받아서 테스트에서 가짜를 꽂는다. base 가 비어 있으면 아무것도 부르지 않는다.
+
+const BACKOFF_MS = [2000, 4000, 8000, 16000, 32000, 60000];
+const STALE_MS = 60000; // 마지막 수신(keepalive 포함)이 이보다 오래되면 죽은 연결로 본다
+const REJOIN_MIN_MS = 20000; // 연달아 실패 중일 때만 거는 재시도 최소 간격
+const COOL_429_MS = 60000;
+/** 게시가 실패하면 화면이 이 간격(차례로 늘어남)으로 다시 보낸다 */
+const PUBLISH_RETRY_MS = [3000, 6000, 12000, 30000, 60000];
+
+/**
+ * deps: { base, fetchFn, ES, now, setTimer, clearTimer, onItem(item), onState(state) }
+ * state: "idle"(구독 안 함) | "connecting" | "live" | "off"(끊김·재시도 기다림)
+ * 구독은 폰마다 하나. 첫 오류에 EventSource 를 닫고 우리가 직접 다시 연다 (브라우저 자동 재연결을 쓰지 않는다)
+ */
+function createRelay(deps) {
+  const base = String(deps.base || "").replace(/\/+$/, "");
+  const now = deps.now || Date.now;
+  // 브라우저 기본 전송은 여기서만 찾는다 (화면 코드는 전송 이름을 모른다)
+  const ES = deps.ES || (typeof EventSource === "function" ? EventSource : undefined);
+  const fetchFn = deps.fetchFn || (typeof fetch === "function" ? (u, o) => fetch(u, o) : undefined);
+  const setT = deps.setTimer || ((f, ms) => setTimeout(f, ms));
+  const clrT = deps.clearTimer || ((h) => clearTimeout(h));
+  const emit = (s) => { if (s !== state) { state = s; if (deps.onState) deps.onState(s); } };
+  let state = "idle", topic = "", es = null, timer = null, lastId = "", lastRx = 0, fails = 0, lastAttempt = 0, coolUntil = 0, open = false;
+  const seen = new Set();
+
+  const inert = !base || typeof ES !== "function" || typeof fetchFn !== "function";
+  const url = (path) => `${base}/${encodeURIComponent(topic)}/${path}`;
+
+  function closeEs() {
+    if (es) { try { es.close(); } catch { /* 이미 닫힘 */ } }
+    es = null; open = false;
+  }
+  function rx() { lastRx = now(); }
+  function onData(e) {
+    rx();
+    let d;
+    try { d = JSON.parse(e.data); } catch { return; }
+    if (!d || d.event !== "message" || typeof d.id !== "string") return;
+    lastId = d.id;
+    if (seen.has(d.id)) return;
+    seen.add(d.id);
+    const ev = parseEvent(d.message);
+    if (!ev) return;
+    fails = 0;
+    if (deps.onItem) deps.onItem({ id: d.id, time: Number(d.time) || 0, ev });
+  }
+  function connect() {
+    if (inert || !topic || es) return;
+    lastAttempt = now();
+    emit("connecting");
+    let s;
+    try { s = new ES(url("sse") + "?since=" + encodeURIComponent(lastId || "all")); } catch { fail(); return; }
+    es = s;
+    s.addEventListener("open", () => { open = true; rx(); fails = 0; emit("live"); });
+    s.addEventListener("message", onData);
+    s.addEventListener("keepalive", rx);
+    s.addEventListener("error", () => fail());
+  }
+  function fail() {
+    closeEs(); // 브라우저 자동 재연결을 막는다
+    if (!topic) return;
+    emit("off");
+    fails++;
+    const wait = Math.max(BACKOFF_MS[Math.min(fails - 1, BACKOFF_MS.length - 1)], coolUntil > now() ? coolUntil - now() : 0);
+    if (timer) clrT(timer);
+    // 이미 예약된 재시도는 그 뒤 생긴 쉬는 시간 안에도 한 번 실행될 수 있다.
+    // 실패하면 다음 예약이 쉬는 시간을 반영하므로(위 wait) 추가 요청은 1개다.
+    timer = setT(() => { timer = null; connect(); }, wait);
+  }
+  return {
+    /** 이 주제를 구독한다 (이미 같은 주제면 아무것도 안 한다). 다른 주제면 닫고 새로 연다 */
+    start(t) {
+      if (inert || !t) return;
+      if (t === topic && (es || timer)) return;
+      this.stop();
+      topic = t; lastId = ""; seen.clear(); fails = 0;
+      connect();
+    },
+    stop() {
+      if (timer) { clrT(timer); timer = null; }
+      closeEs();
+      topic = "";
+      if (state !== "idle") emit("idle");
+    },
+    /**
+     * 연결 점검. force(화면 복귀·online)면 재시도 예약을 앞당길 수 있다.
+     * force 가 아닌 점검(20초 타이머)은 재시도 예약이 걸려 있으면 건드리지 않고, "열려 있지만 60초 넘게 조용한 연결"과
+     * "연결도 예약도 없는 상태"만 다시 연다. 429 쉬는 시간 안에는 어떤 점검도 연결하지 않는다.
+     * 화면 복귀(ui.js 의 visibilitychange → liveSync → start → connect)는 일부러 쉬는 시간과 20초 제한을 타지 않는다.
+     * 사람이 직접 한 동작이고, 같은 IP 를 쓰는 다른 폰들과 쉬는 시간을 나누지 않아 지켜도 이득이 거의 없다.
+     * 대신 복귀 뒤 실시간이 늦어지는 것을 피한다.
+     */
+    poke(force) {
+      if (inert || !topic) return;
+      if (coolUntil > now()) return;
+      if (!force && timer) return; // 재시도가 예약돼 있다: 간격 늘리기를 존중한다
+      if (es && !open && now() - lastAttempt < REJOIN_MIN_MS) return; // 방금 연결을 시작했다 (아직 여는 중): 다시 열지 않는다
+      const dead = !es || !open || now() - lastRx > STALE_MS;
+      if (!dead) return;
+      if (fails > 0 && now() - lastAttempt < REJOIN_MIN_MS) return; // 연달아 실패 중이면 간격 제한
+      if (timer) { clrT(timer); timer = null; }
+      closeEs();
+      connect();
+    },
+    /** 연결 표시: 열려 있고 최근에 뭔가 받았을 때만 true */
+    isLive() { return !!es && open && now() - lastRx <= STALE_MS; },
+    state: () => state,
+    /**
+     * 이벤트 한 개를 게시. 성공하면 true, 실패(429·네트워크)면 false (다시 보내는 것은 부른 쪽 몫).
+     * 게시 실패는 연결 상태를 바꾸지 않는다: 구독이 열려 있으면 "live" 그대로이고, 429 면 60초 동안은 요청 자체를 보내지 않는다.
+     * 구독이 열려 있지 않을 때의 실패만 "off" 로 표시한다.
+     */
+    async publish(ev) {
+      if (inert || !topic) return false;
+      if (coolUntil > now()) return false;
+      const bad = () => { if (!(es && open)) emit("off"); return false; };
+      try {
+        const r = await fetchFn(url("").replace(/\/$/, "") + "?firebase=no", { method: "POST", headers: { "Content-Type": "text/plain" }, body: JSON.stringify(ev) });
+        if (r && r.status === 429) { coolUntil = now() + COOL_429_MS; return bad(); }
+        if (!r || !r.ok) return bad();
+        return true;
+      } catch { return bad(); }
+    },
+  };
+}
+
+
+
+
+
+
+
+const RELAY = "https://ntfy.sh";
+const SHARE_BASE = "";
+const REVEAL_MS = 5000;
+const app = document.getElementById("app");
+const S = { view: "home", err: "", game: null, token: "", me: "", draft: null, pasteVal: "", pick: "", askRename: false, askResult: false, askDup: false, reveal: false, askGuess: false, askClose: false, fold: {} };
+let revealTimer = 0, toastTimer = 0;
+
+/** 초대 링크의 앞부분. 게시 주소를 모르고(SHARE_BASE 없음) 출처도 없는 iframe 이면 "" (링크를 못 만든다) */
+function shareBase() {
+  if (SHARE_BASE) return SHARE_BASE;
+  try {
+    if (location.origin === "null" || !/^https?:/.test(location.href)) return "";
+    return location.href.split("#")[0];
+  } catch { return ""; }
+}
+/** 링크, 링크를 못 만드는 환경이면 코드(SUS2.…) 자체 */
+function linkFor(game) { const b = shareBase(); return b ? buildLink(b, game) : encodeGame(game); }
+/** 링크를 못 만드는 환경에서는 올릴 글 끝에 붙여넣기 안내를 더한다 */
+const howTo = (text) => shareBase() ? text : text + "\n※ 위 코드(SUS로 시작)를 앱 첫 화면 '링크를 받았나요?' 칸에 붙여 넣어 주세요";
+const noLinkNote = () => shareBase() ? null : h("p", { class: "fine" }, "이 화면에서는 눌러서 열리는 링크를 만들 수 없어요. 아래 글을 통째로 복사해 올리면, 받는 사람이 앱 첫 화면 '링크를 받았나요?' 칸에 붙여 넣어 입장해요.");
+function homeBtn() {
+  return h("button", { class: "ghost", onclick: () => {
+    try { history.replaceState(null, "", location.pathname); } catch { /* 주소 못 바꿔도 동작 */ }
+    S.token = "";
+    go("home");
+  } }, "처음으로");
+}
+
+// ---------- 작은 도우미 ----------
+function h(tag, attrs, ...kids) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (k === "class") el.className = v;
+    else if (k.startsWith("on")) el.addEventListener(k.slice(2), v);
+    else if (v === true) el.setAttribute(k, "");
+    else if (v !== false && v != null) el.setAttribute(k, v);
+  }
+  for (const kid of kids.flat()) if (kid != null && kid !== false) el.append(kid.nodeType ? kid : document.createTextNode(String(kid)));
+  return el;
+}
+/** 접힘 카드: 열림 상태를 S.fold 에 기억해서 화면을 다시 그려도 열린 채로 있다 (open 은 확인 카드가 떠 있을 때도 켠다) */
+function fold(key, cls, title, openNow, ...kids) {
+  return h("details", { class: cls, open: !!S.fold[key] || !!openNow, ontoggle: (e) => { S.fold[key] = !!(e && e.target && e.target.open); } }, h("summary", null, title), ...kids);
+}
+// 저장소가 막혀도 이 페이지가 열려 있는 동안은 메모리로 버틴다 (I2)
+const mem = {};
+const store = {
+  get(k) { try { const v = localStorage.getItem(k); if (v != null) return v; } catch { /* 메모리로 */ } return mem[k] || ""; },
+  set(k, v) { mem[k] = v; try { localStorage.setItem(k, v); } catch { /* 저장소 없어도 동작 */ } },
+};
+function go(view) {
+  clearTimeout(revealTimer);
+  Object.assign(S, { view, err: "", pick: "", askRename: false, askResult: false, askDup: false, reveal: false, askGuess: false, askClose: false, fold: {} });
+  render();
+  window.scrollTo(0, 0);
+  liveSync();
+}
+function render() {
+  app.replaceChildren(views[S.view]());
+}
+const lockKey = () => "sus.me." + gameKey(S.game);
+const ckKey = () => "sus.ck." + gameKey(S.game);
+const renameKey = () => "sus.rn." + gameKey(S.game);
+/** 이 판에서 이 폰이 카드를 연 이름 (한 판에 카드 한 장) */
+const openKey = () => "sus.op." + gameKey(S.game) + "." + S.game.round;
+/** 이 폰이 이 판에서 한 투표 (저장: [투표자, 대상]). 지금 이름과 다르거나 명단에 없으면 투표하지 않은 것으로 본다 */
+const vtKey = () => "sus.vt." + gameKey(S.game) + "." + S.game.round;
+/** 맞히기 상태: "" (아직) | "seen" (결과를 먼저 봄: 이 판은 맞힐 수 없다) | "open" (들어왔지만 답 안 냄) | "done" (답함: 정답 여부는 j4 에서만 계산). 옛 값 right·wrong 은 done 으로 읽는다 */
+const gsKey = () => "sus.gs." + gameKey(S.game) + "." + S.game.round;
+const gtKey = () => "sus.gt." + gameKey(S.game) + "." + S.game.round;
+const gsState = () => { const v = store.get(gsKey()); return v === "right" || v === "wrong" ? "done" : v || ""; };
+function voted() {
+  try {
+    const v = JSON.parse(store.get(vtKey()) || "null");
+    return Array.isArray(v) && v[0] === S.me && S.game.names.includes(v[1]) && v[1] !== S.me ? v : null;
+  } catch { return null; }
+}
+/** 이 폰이 이 판에서 다른 이름으로 이미 투표했으면 그 이름 (카드 한 장 규칙과 같은 정신: 이름을 바꿔 한 번 더 투표하지 못한다) */
+function votedAs() {
+  try {
+    const v = JSON.parse(store.get(vtKey()) || "null");
+    return Array.isArray(v) && typeof v[0] === "string" && v[0] !== S.me ? v[0] : "";
+  } catch { return ""; }
+}
+/** 맞히기 입구 (j3·j5 공용). 투표 여부와 상관없이 열린다: 정답 여부는 결과 공개(j4)에서만 보이므로 먼저 눌러 봐도 알아내는 것이 없다 */
+function guessEntry() {
+  const gs = gsState();
+  if (gs === "seen") return h("div", { class: "card note" }, h("p", { class: "sub" }, "결과를 먼저 봐서 이 판은 맞힐 수 없어요."));
+  if (gs === "done" || gs === "open") {
+    return h("div", { class: "card note" }, h("h3", null, "제시어 맞히기"),
+      h("button", { class: "primary", onclick: () => go("j6") }, gs === "open" ? "이어서 맞히기" : "내 도전 보기"));
+  }
+  return S.askGuess
+    ? h("div", { class: "card note", role: "alert" },
+        h("p", { class: "confirm" }, "지목됐나요?"),
+        h("p", { class: "sub" }, "표를 세어서 가장 많은 표를 받은 사람(동점이면 모두)만 눌러요. 지목되지 않은 사람이 누르면 반칙! 한 번만 도전할 수 있어요. 정답 여부는 결과 공개 때 알려져요."),
+        h("div", { class: "row" },
+          h("button", { onclick: () => { S.askGuess = false; render(); } }, "취소"),
+          h("button", { class: "primary", onclick: () => { store.set(gsKey(), "open"); go("j6"); } }, "제시어 맞히기")))
+    : h("button", { onclick: () => { S.askGuess = true; render(); } }, "지목됐어요 · 제시어 맞히기");
+}
+/** 실시간에서 지목이 정해졌고 이 폰은 지목 대상이 아니며 맞히기에도 안 들어간 상태 (투표 후 화면에서 입구를 숨긴다) */
+function liveHideGuess() {
+  return !!RELAY && !!LV.res && LV.res.pointed.length > 0 && !LV.res.pointed.includes(S.me) && !gsState();
+}
+/** 결과 공개 버튼 + 확인 카드 (j3·j5 공용). 결과를 보면 이 판은 맞힐 수 없다 */
+function resultAsk() {
+  return S.askResult
+    ? h("div", { class: "card note", role: "alert" },
+        h("p", { class: "confirm" }, "결과를 공개할까요?"),
+        h("p", { class: "sub" }, "지목된 사람이 도전을 마쳤나요? 결과를 보면 이 판은 맞힐 수 없어요. 수상한 사람과 제시어가 통째로 보여요."),
+        h("div", { class: "row" },
+          h("button", { onclick: () => { S.askResult = false; render(); } }, "취소"),
+          h("button", { class: "primary", onclick: () => go("j4") }, "결과 공개")))
+    : h("button", { onclick: () => { S.askResult = true; render(); } }, "결과 공개");
+}
+const renameCount = () => Number(store.get(renameKey())) || 0;
+function renameBadge() {
+  const n = renameCount();
+  return n > 0 ? h("p", { class: "badge-red", role: "status" }, `이름 바꿈 ${n}회`) : null;
+}
+
+let toastEl;
+function toast(text) {
+  if (!toastEl) { toastEl = h("div", { class: "toast", role: "status", "aria-live": "polite" }); document.body.append(toastEl); }
+  toastEl.textContent = text;
+  toastEl.classList.add("on");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => toastEl.classList.remove("on"), 2200);
+}
+
+// ---------- 실시간 (RELAY 가 있을 때만 쓰인다) ----------
+const LV = { room: null, relay: null, topic: "", res: null, moved: "", pending: [], resent: "", shown: false };
+const LIVE_VIEWS = ["j2", "j3", "j5", "j6"]; // 이 화면들이 보이는 동안만 구독한다 (한 판 안에서 이어 쓰는 화면들)
+function liveSync() {
+  if (!RELAY) return;
+  const g = S.game;
+  const want = !!g && !!S.me && LIVE_VIEWS.includes(S.view) && document.visibilityState !== "hidden";
+  if (!want) { if (LV.relay) LV.relay.stop(); return; }
+  if (!LV.relay) LV.relay = createRelay({ base: RELAY, onItem: (it) => { if (LV.room) LV.room.add(it); }, onState: liveState });
+  const topic = topicFor(g); // 판이 바뀔 때마다 다시 계산한다 (시드가 바뀌면 주제도 바뀐다)
+  if (!LV.room || LV.topic !== topic) {
+    if (LV.room) LV.room.dispose();
+    LV.topic = topic;
+    LV.room = makeRoom({ game: g, onChange: liveChanged });
+    LV.res = LV.room.result();
+  } else LV.res = LV.room.setGame(g);
+  LV.relay.start(topic);
+}
+function liveState(st) {
+  if (st === "live" && LV.pending.length) LV.pending.splice(0).forEach((ev) => livePublish(ev));
+  if (st === "live") setTimeout(liveResend, 1500); // 놓친 이 폰의 표·도전 완료를 한 번만 다시 올린다
+  if (S.view === "j3" || S.view === "j5") render();
+}
+let retryTimer = 0, retryN = 0;
+function livePublish(ev) {
+  if (!RELAY || !LV.relay) return;
+  LV.relay.publish(ev).then((ok) => {
+    if (ok) { retryN = 0; return; }
+    LV.pending.push(ev);
+    liveRetry();
+    if (S.view === "j3" || S.view === "j5") render();
+  });
+}
+/** 게시가 실패한 이벤트는 연결 상태와 상관없이 점점 늦춰 가며 다시 보낸다 (구독이 살아 있어도 표가 안 올라가는 일이 없게) */
+function liveRetry() {
+  if (retryTimer || !LV.pending.length) return;
+  retryTimer = setTimeout(() => {
+    retryTimer = 0;
+    if (!LV.relay || LV.relay.state() === "idle") return; // 구독을 닫았다(화면이 숨겨짐): 남겨 두었다가 다시 연결되면(liveState) 보낸다
+    retryN++;
+    LV.pending.splice(0).forEach((ev) => livePublish(ev));
+  }, PUBLISH_RETRY_MS[Math.min(retryN, PUBLISH_RETRY_MS.length - 1)]);
+}
+function liveResend() {
+  if (!RELAY || !LV.res || !S.game || !S.me) return;
+  const key = gameKey(S.game) + "." + S.game.round + "." + S.me;
+  if (LV.resent === key) return;
+  LV.resent = key;
+  const v = voted();
+  if (v && !LV.res.voted.includes(S.me)) livePublish(voteEvent(S.game, S.me, v[1]));
+  if (gsState() === "done" && LV.res.pointed.includes(S.me) && !LV.res.dones.includes(S.me)) livePublish(doneEvent(S.game, S.me));
+}
+function liveChanged(res) {
+  LV.res = res;
+  if (liveAutoMove(res)) return;
+  if (S.view === "j3" || S.view === "j5" || (S.view === "j6" && gsState() === "done")) render();
+}
+/** 지목된 사람이 이 폰의 이름이면 제시어 맞히기로 보낸다: 이미 도전했거나 결과를 먼저 본 폰은 보내지 않는다 (판마다 한 번) */
+function liveAutoMove(res) {
+  if (!S.me || !res.pointed.includes(S.me) || !["j2", "j3", "j5"].includes(S.view)) return false;
+  const gs = gsState();
+  if (gs === "seen" || gs === "done") return false;
+  const key = gameKey(S.game) + "." + S.game.round;
+  if (LV.moved === key) return false;
+  LV.moved = key;
+  store.set(gsKey(), "open");
+  go("j6");
+  toast("지목됐어요! 제시어를 맞혀 보세요");
+  return true;
+}
+/** 실시간 상태 줄·지목 안내·마감 버튼 (RELAY 가 없으면 null) */
+function liveBar() {
+  if (!RELAY || !LV.room) return null;
+  const res = LV.res, on = !!LV.relay && LV.relay.isLive() && LV.relay.state() !== "off";
+  const off = !!LV.relay && LV.relay.state() === "off";
+  LV.shown = on;
+  const out = [on ? h("p", { class: "fine", role: "status" }, "실시간 연결됨 ●") : off ? h("div", { class: "msg err", role: "status" }, voted() ? "실시간이 끊겼어요. 투표 화면에서 투표 줄을 단톡방에 올려 주세요" : "실시간이 끊겼어요. 단톡방에서 투표하고 표를 세어 주세요") : null];
+  if (res && res.pointed.length) {
+    const gs = gsState();
+    out.push(h("div", { class: "card note", role: "status" },
+      h("p", { class: "confirm" }, pointedText(res)),
+      res.doneAll ? h("p", { class: "sub" }, "지목된 사람이 모두 도전했어요. 이제 결과 공개를 눌러요.") : h("p", { class: "sub" }, `도전 완료 ${res.dones.filter((n) => res.pointed.includes(n)).length}/${res.pointed.length}명`),
+      res.pointed.includes(S.me) && gs !== "seen" && gs !== "done" ? h("button", { class: "primary", onclick: () => { store.set(gsKey(), "open"); go("j6"); } }, "지목됐어요! 제시어 맞히기") : null));
+  } else if (res) {
+    out.push(h("p", { class: "sub", role: "status" }, progressText(res) + (res.voted.length ? " · " + res.voted.join(", ") : "")));
+    if (res.closePending) out.push(h("p", { class: "fine", role: "status" }, "마감하는 중이에요…"));
+    else if (res.canClose) {
+      out.push(S.askClose
+        ? h("div", { class: "card note", role: "alert" },
+            h("p", { class: "confirm" }, "지금 표로 마감할까요?"),
+            h("p", { class: "sub" }, `아직 투표 안 한 사람: ${res.missing.join(", ")}. 마감하면 지금 가장 많은 표를 받은 ${res.closeTargets.join(", ")}님이 지목돼요. 단톡방에서 센 표가 다르면 단톡방이 이겨요.`),
+            h("div", { class: "row" },
+              h("button", { onclick: () => { S.askClose = false; render(); } }, "취소"),
+              h("button", { class: "primary", onclick: () => { S.askClose = false; livePublish(closeEvent(S.game, res.closeTargets)); render(); } }, "마감하기")))
+        : h("button", { class: "ghost", onclick: () => { S.askClose = true; render(); } }, "지금 표로 마감"));
+    }
+  }
+  return h("div", null, out);
+}
+
+// 복사: clipboard.writeText(클릭 핸들러 안) -> execCommand -> 선택된 텍스트 시트
+async function copyText(text) {
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) { await navigator.clipboard.writeText(text); toast("복사했어요! 단톡방에 붙여넣기"); return "copied"; }
+  } catch { /* 다음 방법 */ }
+  try {
+    const ta = h("textarea", { readonly: true, "aria-hidden": "true", tabindex: "-1", style: "position:fixed;left:-9999px;top:0" });
+    ta.value = text;
+    document.body.append(ta);
+    ta.select();
+    ta.setSelectionRange(0, text.length);
+    const ok = document.execCommand("copy");
+    ta.remove();
+    if (ok) { toast("복사했어요! 단톡방에 붙여넣기"); return "copied"; }
+  } catch { /* 다음 방법 */ }
+  manualCopy(text);
+  return "manual";
+}
+function manualCopy(text) {
+  const ta = h("textarea", { readonly: true, rows: 6, "aria-label": "복사할 글" });
+  ta.value = text;
+  const sheet = h("div", { class: "sheet", role: "dialog", "aria-modal": "true", "aria-label": "직접 복사" }, h("div", { class: "sheet-in" },
+    h("p", null, "자동 복사가 막혀 있어요. 아래 글을 길게 눌러 전체 복사해 주세요."),
+    ta, h("button", { class: "primary", onclick: () => sheet.remove() }, "닫기")));
+  document.body.append(sheet);
+  ta.focus(); ta.select();
+  ta.addEventListener("focus", () => ta.select());
+}
+// 복사할 문구를 화면에도 그대로 보여 주고, 버튼은 "복사하기" 하나뿐 (Artifact 프레임은 Web Share 를 거부한다)
+function shareBlock(text, label) {
+  return h("div", { class: "share" },
+    h("div", { class: "pre", "aria-label": "복사될 글" }, text),
+    h("button", { class: "primary", onclick: () => copyText(text) }, label || "복사하기"));
+}
+
+// ---------- 진입 ----------
+const ERR_TEXT = {
+  none: "코드를 못 찾았어요. 단톡방 메시지를 통째로 복사해서 붙여 넣어 주세요.",
+  broken: "코드가 중간에 잘린 것 같아요. 링크가 끝까지 복사됐는지 확인해 주세요.",
+  version: "더 새로운 버전으로 만든 판이에요. 만든 사람에게 다시 보내 달라고 하세요.",
+};
+function setHash(token) {
+  try { history.replaceState(null, "", "#" + toLinkToken(token) + "-e"); } catch { /* 주소 못 바꿔도 동작 */ }
+}
+/** 게임 안으로 들어간다. 이 폰에서 이미 이름을 골랐다면 바로 내 카드 (I2) */
+function enter(game, token) {
+  token = token || encodeGame(game);
+  S.game = game; S.token = token;
+  const saved = store.get(lockKey());
+  S.me = game.names.includes(saved) ? saved : "";
+  store.set("sus.last", token);
+  setHash(token);
+  go(S.me ? "j2" : "j1");
+}
+/** 링크로 들어올 때: 이 폰의 최신 판(sus.last)이 더 크면 고르게 한다. sus.last 는 고른 뒤 enter() 에서 덮어쓴다 */
+function arrive(game, token) {
+  const last = decodeGame(store.get("sus.last"));
+  const newer = last.ok ? newerLastGame(last.game, game) : null;
+  if (!newer) { enter(game, token); return; }
+  S.token = ""; // 제안 화면 중 같은 링크를 다시 눌러도 화면이 바뀌게
+  S.offer = { link: { game, token }, latest: { game: last.game, token: last.token } };
+  go("newer");
+}
+function enterFromText(text) {
+  const r = decodeGame(text);
+  if (!r.ok) return r;
+  arrive(r.game, r.token);
+  return r;
+}
+function enterFromLocation() {
+  const t = tokenFromLocation(location.hash, location.search);
+  if (!t || t === S.token) return false;
+  const r = decodeGame(t);
+  if (r.ok) { arrive(r.game, r.token); return true; }
+  S.err = ERR_TEXT[r.error];
+  return false;
+}
+
+// ---------- 조각 ----------
+const HERO = `<svg viewBox="0 0 320 136" role="img" aria-label="코르크보드에 핀으로 꽂은 이름 카드들을 빨간 실이 잇고 있다">
+<polyline class="hero-thread" points="56,16 160,30 262,14 226,92 90,90 56,16" fill="none" stroke-width="2.5" stroke-linejoin="round"/>
+<g transform="rotate(-2 56 16)"><rect class="hero-paper" x="18" y="16" width="76" height="50" rx="4"/><text class="hero-text" x="56" y="48.333333333333336" text-anchor="middle" font-size="22">민수</text><circle class="hero-pin" cx="56" cy="16" r="5"/></g>
+<g transform="rotate(2 160 30)"><rect class="hero-paper" x="122" y="30" width="76" height="50" rx="4"/><text class="hero-text" x="160" y="62.333333333333336" text-anchor="middle" font-size="22">지영</text><circle class="hero-pin" cx="160" cy="30" r="5"/></g>
+<g transform="rotate(-1 262 14)"><rect class="hero-paper" x="224" y="14" width="76" height="50" rx="4"/><text class="hero-text" x="262" y="46.333333333333336" text-anchor="middle" font-size="22">???</text><circle class="hero-pin" cx="262" cy="14" r="5"/></g>
+<g transform="rotate(1 226 92)"><rect class="hero-paper" x="188" y="92" width="76" height="34" rx="4"/><text class="hero-text" x="226" y="115" text-anchor="middle" font-size="18">철수</text><circle class="hero-pin" cx="226" cy="92" r="5"/></g>
+<g transform="rotate(-1 90 90)"><rect class="hero-paper" x="52" y="90" width="76" height="34" rx="4"/><text class="hero-text" x="90" y="113" text-anchor="middle" font-size="18">하나</text><circle class="hero-pin" cx="90" cy="90" r="5"/></g>
+</svg>`;
+
+function heroEl() {
+  const el = h("div", { class: "hero" });
+  el.innerHTML = HERO; // 고정 문자열(사용자 입력 없음)
+  return el;
+}
+
+function rulesList(onStage) {
+  return h("ol", { class: "rules" }, RULES.filter((r) => !onStage || !r.home).map((r) => h("li", null, r.text)));
+}
+const roundChip = () => h("span", { class: "chip" }, `${S.game.round}판`);
+
+/** 같은 이름을 둘이 골랐을 때: 이 판을 버리고 다음 판으로 (비밀 없는 안내 글) */
+function dupCard() {
+  if (!S.askDup) return h("button", { class: "ghost", onclick: () => { S.askDup = true; render(); } }, "이름이 겹쳤어요");
+  const nx = nextGame(S.game);
+  return h("div", { class: "card note" },
+    h("h2", null, "이름이 겹쳤어요"),
+    h("p", { class: "sub" }, "같은 이름을 둘 이상 골랐다면 이미 카드가 샌 판이에요. 이 판을 버리고 다음 판으로 가요. 아래 글을 단톡방에 올려 모두 같은 다음 판으로 오게 해요."),
+    noLinkNote(),
+    shareBlock(howTo(dupText(S.game, nx, linkFor(nx))), "판 무효 알리기 복사하기"),
+    h("div", { class: "row" },
+      h("button", { onclick: () => { S.askDup = false; render(); } }, "취소"),
+      h("button", { class: "primary", onclick: () => enter(nx) }, `${nx.round}판으로`)));
+}
+
+// ---------- 화면 ----------
+const views = {
+  home() {
+    const ta = h("textarea", { placeholder: "여기에 붙여넣기 (링크나 메시지 통째로 OK)", "aria-label": "판 코드 붙여넣기", oninput: (e) => { S.pasteVal = e.target.value; } });
+    ta.value = S.pasteVal;
+    const start = () => {
+      const r = enterFromText(ta.value);
+      if (r.ok) S.pasteVal = ""; else { S.err = ERR_TEXT[r.error]; render(); }
+    };
+    let inFrame = false;
+    try { inFrame = window.self !== window.top; } catch { inFrame = true; }
+    const readBtn = !inFrame && navigator.clipboard && navigator.clipboard.readText
+      ? h("button", { class: "ghost", onclick: async () => {
+          try { ta.value = await navigator.clipboard.readText(); S.pasteVal = ta.value; if (ta.value) start(); } catch { toast("붙여넣기 권한이 없어요. 칸을 길게 눌러 붙여넣어 주세요"); ta.focus(); }
+        } }, "클립보드에서 가져오기")
+      : null;
+    const last = decodeGame(store.get("sus.last"));
+    return h("div", null,
+      heroEl(),
+      h("h1", null, "수상한 단톡방"),
+      h("p", { class: "lede" }, "우리 중 딱 한 명만 다른 단어를 받았어요. 힌트를 한 줄씩 말하고 그 사람을 찾아내세요."),
+      h("button", { class: "primary big", onclick: () => { S.draft = { names: ["", "", "", ""], cat: 0, mode: 0 }; go("a1"); } }, "새 판 열기"),
+      last.ok ? h("button", { onclick: () => enter(last.game, last.token) }, `이어하기 · ${last.game.names.length}명 ${last.game.round}판`) : null,
+      h("div", { class: "card note" },
+        h("h2", null, "링크를 받았나요?"),
+        h("p", { class: "sub" }, "링크를 눌러 들어왔다면 바로 시작돼요. 안 되면 단톡방 메시지를 통째로 복사해서 붙여 넣으세요."),
+        ta, readBtn,
+        S.err ? h("div", { class: "msg err", role: "alert" }, S.err) : null,
+        h("button", { class: "primary", onclick: start }, "입장하기")),
+      h("details", { class: "card" }, h("summary", null, "규칙 보기"), rulesList()),
+      h("p", { class: "fine" }, "서버도 로그인도 없어서 남의 이름을 눌러 보면 카드가 보여요. 다른 브라우저로 열면 잠금도 안 걸려요. 양심 게임이에요."));
+  },
+
+  newer() {
+    const o = S.offer, a = o.latest.game.round, b = o.link.game.round;
+    return h("div", null,
+      h("h2", null, "더 최신 판이 있어요"),
+      h("p", { class: "sub" }, `이 폰은 ${a}판까지 열었는데, 방금 연 판은 ${b}판이에요. 옛 링크를 눌렀다면 ${a}판으로 가야 다른 사람들과 같은 판이에요.`),
+      h("button", { class: "primary big", onclick: () => enter(o.latest.game, o.latest.token) }, `${a}판으로 가기`),
+      h("button", { onclick: () => enter(o.link.game, o.link.token) }, `이 링크 판(${b}판)으로`),
+      homeBtn());
+  },
+
+  a1() {
+    const d = S.draft;
+    const list = h("div", { class: "names" });
+    d.names.forEach((v, i) => {
+      const inp = h("input", { type: "text", placeholder: `이름 ${i + 1}`, "aria-label": `이름 ${i + 1}`, value: v, autocomplete: "off", maxlength: 12,
+        oninput: (e) => { d.names[i] = e.target.value; } });
+      list.append(h("div", { class: "nrow" }, inp,
+        d.names.length > MIN_PLAYERS ? h("button", { class: "icon", "aria-label": `이름 ${i + 1} 지우기`, onclick: () => { d.names.splice(i, 1); render(); } }, "×") : null));
+    });
+    const next = () => {
+      const names = d.names.map(sanitizeName);
+      const cut = d.names.findIndex((v, i) => names[i] && cleanName(v) !== names[i]);
+      if (cut >= 0) { // 잘라내기 전에 먼저 알린다. 줄인 이름을 보고 괜찮으면 다시 누르게 한다
+        const o = cleanName(d.names[cut]);
+        d.names = names;
+        S.err = `이름이 너무 길어서 6글자 이내로 줄였어요: ${o} → ${names[cut]}. 괜찮으면 '다음'을 다시 눌러요.`;
+        render(); return;
+      }
+      if (names.some((n) => !n)) { S.err = "빈 이름이 있어요. 채우거나 × 로 지워 주세요."; render(); return; }
+      if (new Set(names).size !== names.length) { S.err = "같은 이름이 있어요. 구별되게 적어 주세요."; render(); return; }
+      if (!validGame({ mode: 2, cat: 99, seed: "aaaaaa", round: 99, names, bank: CURRENT_BANK })) { S.err = "이름이 너무 길어요. 한 사람당 6글자 이내로, 사람이 많으면 더 짧게 적어 주세요."; render(); return; }
+      d.names = names; go("a2");
+    };
+    return h("div", null,
+      h("h2", null, "새 판 열기"),
+      h("div", { class: "card note" },
+        h("h3", null, "1. 모집부터"),
+        h("p", { class: "sub" }, "먼저 단톡방에 올려서 손 든 사람만 이름에 넣어요."),
+        shareBlock(callText())),
+      h("div", { class: "card" },
+        h("h3", null, "2. 할 사람 이름"),
+        h("p", { class: "sub" }, `${MIN_PLAYERS}~${MAX_PLAYERS}명, 단톡방에서 쓰는 이름 그대로.`),
+        list,
+        d.names.length < MAX_PLAYERS ? h("button", { class: "ghost", onclick: () => { d.names.push(""); render(); } }, "+ 이름 추가") : null,
+        d.names.length <= 3 ? h("p", { class: "fine" }, "4명 이상이 더 재밌어요. (3명도 할 수는 있어요)") : null,
+        S.err ? h("div", { class: "msg err", role: "alert" }, S.err) : null,
+        h("button", { class: "primary", onclick: next }, "다음")),
+      h("button", { class: "ghost", onclick: () => go("home") }, "처음으로"));
+  },
+
+  a2() {
+    const d = S.draft;
+    const MODES = [[0, "깜짝", "판마다 앱이 알아서 정해요 (기본)"], [1, "기본", "수상한 사람은 카테고리만 알아요"], [2, "헷갈림", "수상한 사람이 자기가 수상한 줄 모르고 비슷한 다른 단어를 받아요"]];
+    return h("div", null,
+      h("h2", null, "어떤 주제로 할까요?"),
+      h("div", { class: "chips" },
+        [[0, "아무거나"], ...BANK.map((c, i) => [i + 1, c.name])].map(([v, t]) =>
+          h("button", { class: "pill" + (d.cat === v ? " on" : ""), "aria-pressed": String(d.cat === v), onclick: () => { d.cat = v; render(); } }, t))),
+      h("details", { class: "card", open: d.mode !== 0 },
+        h("summary", null, "고급: 모드 고르기"),
+        h("p", { class: "sub" }, "직접 고르면 출제자만 모드를 알게 돼서 재미가 줄어요. 보통은 깜짝 그대로 두세요."),
+        h("div", { class: "chips" }, MODES.map(([v, t, tip]) =>
+          h("button", { class: "pill" + (d.mode === v ? " on" : ""), "aria-pressed": String(d.mode === v), title: tip, onclick: () => { d.mode = v; render(); } }, t))),
+        h("p", { class: "fine" }, MODES[d.mode][2])),
+      h("button", { class: "primary", onclick: () => {
+        let g = null; // 링크 길이 한도에 걸리는 시드는 건너뛴다
+        for (let i = 0; i < 50 && !g; i++) { const c = { mode: d.mode, cat: d.cat, seed: newSeed(), round: 1, names: d.names, bank: CURRENT_BANK }; if (validGame(c)) g = c; }
+        if (!g) { go("a1"); S.err = "이름이 너무 길어서 링크를 만들 수 없어요. 조금 줄여 주세요."; render(); return; }
+        S.game = g; S.token = ""; go("a3");
+      } }, "링크 만들기"),
+      h("button", { class: "ghost", onclick: () => go("a1") }, "이름 고치기"));
+  },
+
+  a3() {
+    const g = S.game;
+    return h("div", null,
+      h("h2", null, "단톡방에 올리세요"),
+      h("p", { class: "sub" }, `${g.names.join(", ")} · ${g.names.length}명`),
+      noLinkNote(),
+      shareBlock(howTo(inviteText(g, linkFor(g)))),
+      h("p", { class: "sub" }, "올렸으면 나도 들어가서 내 카드를 확인해요."),
+      h("button", { class: "primary", onclick: () => enter(g) }, "내 카드 확인하러 가기"),
+      h("button", { class: "ghost", onclick: () => go("a2") }, "주제 바꾸기"));
+  },
+
+  j1() {
+    const g = S.game;
+    const pick = S.pick;
+    return h("div", null,
+      h("div", { class: "row-between" }, h("h2", null, "나는 누구?"), roundChip()),
+      renameBadge(),
+      h("p", { class: "sub" }, "내 이름만 눌러요. 남의 카드를 보면 반칙!"),
+      h("div", { class: "namegrid" }, g.names.map((n) =>
+        h("button", { class: "namecard" + (pick === n ? " on" : ""), onclick: () => { S.pick = n; render(); } }, n))),
+      pick
+        ? h("div", { class: "card note", role: "alert" },
+            h("p", { class: "confirm" }, `정말 ${pick}님 맞나요?`),
+            h("p", { class: "sub" }, "남의 카드를 보면 반칙! 한 번 고르면 이 폰은 계속 이 이름이에요."),
+            h("div", { class: "row" },
+              h("button", { onclick: () => { S.pick = ""; render(); } }, "아니요"),
+              h("button", { class: "primary", onclick: () => { store.set(lockKey(), pick); S.me = pick; store.set(ckKey(), String(S.game.round)); go("j2"); } }, "맞아요")))
+        : null,
+      h("p", { class: "fine" }, checkinRule(g.round) + " 다른 브라우저로 열면 잠금이 안 걸려요. 양심 게임이에요."),
+      homeBtn());
+  },
+
+  j2() {
+    // 한 판에 카드 한 장: 카드를 열기 전에만 이름을 바꿀 수 있고, 연 뒤에는 그 이름 카드만 보인다
+    // (수상한 사람이 이름을 바꿔 남의 카드를 보고 돌아오는 길을 막는다. 다음 판으로 건너갔다 와도 같다)
+    const openedBy = store.get(openKey());
+    const acc = cardAccess(openedBy, S.me);
+    // 이름 바로잡기·입장 알리기는 비밀 카드보다 위에 둔다: 카드를 누르기 전에 먼저 보게
+    const rename = !acc.rename
+      ? h("p", { class: "fine" }, "카드를 연 뒤에는 이름을 바꿀 수 없어요. 잘못 골랐다면 무대 아래 더보기에서 ‘이름이 겹쳤어요’를 눌러요.")
+      : S.askRename
+        ? h("div", { class: "card note", role: "alert" },
+            h("p", { class: "confirm" }, `${S.me}님이 아닌가요?`),
+            h("p", { class: "sub" }, "이름을 다시 고를 수 있어요. 바꾼 횟수는 이 폰에 남고 빨갛게 표시돼요. 계속할까요?"),
+            h("div", { class: "row" },
+              h("button", { onclick: () => { S.askRename = false; render(); } }, "취소"),
+              h("button", { class: "primary", onclick: () => { store.set(renameKey(), String(renameCount() + 1)); store.set(lockKey(), ""); S.me = ""; go("j1"); } }, "이름 다시 고르기")))
+        : h("button", { class: "ghost faint", onclick: () => { S.askRename = true; render(); } }, "이름 잘못 골랐어요");
+    const g = S.game, d = derive(g), c = cardFor(g, d, S.me);
+    const show = S.reveal;
+    const face = show
+      ? [h("div", { class: "ct" }, c.top), h("div", { class: "cb" }, c.big), h("div", { class: "cs" }, c.bottom)]
+      : [h("div", { class: "ct" }, "비밀 쪽지"), h("div", { class: "cb" }, "탭해서 보기"), h("div", { class: "cs" }, "5초만 보였다 가려져요")];
+    const card = acc.show
+      ? h("button", { class: "secret" + (show ? " open" : ""), "aria-label": show ? `${c.top} ${c.big} ${c.bottom}` : "비밀 카드 탭해서 5초 보기", "aria-live": "polite", onclick: () => {
+          if (S.reveal) return;
+          if (!store.get(openKey())) store.set(openKey(), S.me);
+          S.reveal = true; render();
+          revealTimer = setTimeout(() => { S.reveal = false; if (S.view === "j2") render(); }, REVEAL_MS);
+        } }, face, show ? h("span", { class: "timer", "aria-hidden": "true" }) : null)
+      : h("div", { class: "card note", role: "status" },
+          h("h3", null, "이 판 카드는 이미 열었어요"),
+          h("p", { class: "sub" }, `이 폰은 ${g.round}판에서 ${openedBy}님 카드를 열었어요. 한 폰에서는 한 판에 한 사람 카드만 볼 수 있어요. 이름이 잘못됐다면 무대 아래 더보기에서 ‘이름이 겹쳤어요’를 눌러 다음 판으로 가요.`));
+    return h("div", null,
+      h("div", { class: "row-between" }, h("p", { class: "me" }, `${S.me}님의 카드`), roundChip()),
+      renameBadge(),
+      rename,
+      acc.show && store.get(ckKey()) === String(S.game.round)
+        ? h("div", { class: "card note" }, h("h3", null, "입장 알리기"),
+            h("p", { class: "sub" }, CHECKIN_SUB),
+            shareBlock(checkinText(S.me, renameCount(), S.game.round), "입장 알리기 복사하기"))
+        : null,
+      card,
+      acc.show ? h("p", { class: "sub center" }, "옆 사람이 보지 않을 때 눌러 보세요.") : null,
+      h("button", { class: "primary", onclick: () => go("j3") }, "무대로 가기"));
+  },
+
+  j3() {
+    const g = S.game, d = derive(g);
+    return h("div", null,
+      h("div", { class: "row-between" }, h("h2", null, "무대"), roundChip()),
+      renameBadge(),
+      h("p", { class: "cat" }, `카테고리 · ${d.catName}`),
+      liveBar(),
+      h("div", { class: "card note" },
+        h("h3", null, "발언 순서"),
+        h("ol", { class: "order" }, d.order.map((n) => h("li", { class: n === S.me ? "me" : "" }, n, n === S.me ? " (나)" : ""))),
+        fold("order", "fold", "순서를 단톡방에 올리기", false, shareBlock(orderText(g, d), "순서 올리기 복사하기"))),
+      h("div", { class: "card" }, h("h3", null, "진행 규칙"), rulesList(true)),
+      h("button", { class: "primary", onclick: () => go("j5") }, voted() ? "내 투표·맞히기" : "투표하기"),
+      h("button", { onclick: () => go("j2") }, "내 카드 다시 보기"),
+      RELAY
+        ? fold("guess", "card", "단톡방에서 지목됐다면", S.askGuess,
+            h("p", { class: "sub" }, "앱에서 표가 다 모이지 않아 단톡방에서 표를 센 경우 여기서 들어가요. 앱 집계와 단톡방 집계가 다르면 단톡방이 이겨요."), guessEntry())
+        : guessEntry(),
+      resultAsk(),
+      fold("more", "card more", "더보기", S.askDup, dupCard(g), homeBtn()));
+  },
+
+  j4() {
+    // 맞히기에 들어간 뒤 답하기 전에는 공개로 갈 수 없다 (제시어가 먼저 보이지 않게)
+    const gs = gsState();
+    if (gs === "open") { S.view = "j6"; toast("먼저 도전하거나 ‘답하지 않고 결과 보기’를 눌러요"); return views.j6(); }
+    // 아직 맞히기를 하지 않았다면 이 폰은 결과를 먼저 본 것이다: 이 판은 더 맞힐 수 없다
+    if (!gs) store.set(gsKey(), "seen");
+    const g = S.game, d = derive(g), nx = nextGame(g);
+    const mine = gs === "done" ? store.get(gtKey()) || "" : null;
+    const mineRight = mine !== null && judgeGuess(g, mine);
+    return h("div", null,
+      h("div", { class: "row-between" }, h("h2", null, "공개"), roundChip()),
+      h("div", { class: "card stamp" },
+        h("p", { class: "sub" }, "수상한 사람은"),
+        h("p", { class: "spyname" }, `${d.spyName}님`),
+        h("p", null, `제시어 · ${d.word}`),
+        d.confuse ? h("p", { class: "sub" }, `${d.spyName}님은 사실 ${withJosa(d.confuseWord, "을/를")} 받았어요.`) : h("p", { class: "sub" }, `${d.spyName}님은 제시어를 몰랐어요.`)),
+      mine !== null
+        ? h("div", { class: "card note" }, h("h3", null, "내 도전"),
+            h("p", null, `${mine.trim() ? mine : "답하지 않음"} → ${mineRight ? "정답!" : "오답"}`),
+            h("p", { class: "sub" }, "철자나 줄임말만 다르면 다 같이 정답으로 쳐 줘도 돼요."),
+            S.me === d.spyName ? shareBlock(guessText(g, S.me, mineRight), "도전 결과 줄 복사하기") : null)
+        : null,
+      h("p", { class: "fine" }, `${d.spyName}님이 지목되지 않았거나 지목돼도 제시어를 맞히면 수상한 사람 승, 지목된 ${d.spyName}님이 못 맞히면 시민 승이에요. 동점이면 동점인 사람 모두 지목이에요.`),
+      h("div", { class: "card note" }, h("h3", null, "단톡방에 알리기"), noLinkNote(), shareBlock(howTo(resultText(g, d, linkFor(nx))))),
+      h("button", { class: "primary", onclick: () => enter(nx) }, `다음 판 (${nx.round}판)으로`),
+      homeBtn());
+  },
+
+  j5() {
+    const g = S.game, v = voted();
+    const head = h("div", { class: "row-between" }, h("h2", null, "투표"), roundChip());
+    if (v) {
+      const ballot = shareBlock(ballotText(g, S.me, v[1]), "투표 줄 복사하기");
+      return h("div", null, head, liveBar(),
+        h("p", { class: "sub" }, `이미 투표했어요: ${v[1]}`),
+        RELAY ? fold("ballot", "card", "단톡방에도 올리기", !!LV.relay && LV.relay.state() === "off", ballot) : h("div", { class: "card note" }, h("h3", null, "단톡방에 올리기"), ballot),
+        h("p", { class: "fine" }, "표는 단톡방에서 한꺼번에 세어요. 가장 많은 표를 받은 사람(동점이면 모두)이 지목돼요. 표가 한 장도 없으면 지목은 없어요."),
+        liveHideGuess() ? null : guessEntry(),
+        resultAsk(),
+        h("button", { class: "ghost", onclick: () => go("j3") }, "무대로 돌아가기"));
+    }
+    const other = votedAs();
+    if (other) {
+      return h("div", null, head, liveBar(),
+        h("div", { class: "card note", role: "status" }, h("p", { class: "sub" }, `이 폰은 이미 ${other} 이름으로 투표했어요. 한 판에 한 번만 투표할 수 있어요.`)),
+        liveHideGuess() ? null : guessEntry(),
+        resultAsk(),
+        h("button", { class: "ghost", onclick: () => go("j3") }, "무대로 돌아가기"));
+    }
+    if (RELAY && LV.res && LV.res.pointed.length) { // 지목이 정해졌다: 늦은 표가 생기지 않게 투표를 닫는다 (맞히기·결과 공개는 무대에서)
+      return h("div", null, head, liveBar(),
+        h("div", { class: "card note", role: "status" }, h("p", { class: "sub" }, "지목이 정해져서 투표는 닫혔어요. 맞히기와 결과 공개는 무대에서 해요.")),
+        h("button", { class: "ghost", onclick: () => go("j3") }, "무대로 돌아가기"));
+    }
+    const pick = S.pick;
+    return h("div", null, head, liveBar(),
+      h("p", { class: "sub" }, RELAY
+        ? "가장 수상한 사람을 한 명 골라요. 나는 고를 수 없어요. 한 판에 한 번만 투표해요. 앱에서 누른 표만 모여요. 한 사람이 과반수를 받으면 그 사람 폰에 제시어 창이 열려요."
+        : "가장 수상한 사람을 한 명 골라요. 나는 고를 수 없어요. 한 판에 한 번만 투표해요. 앱 투표 줄은 선택이에요. 단톡방에 이름만 써서 투표해도 돼요."),
+      h("div", { class: "namegrid" }, g.names.filter((n) => n !== S.me).map((n) =>
+        h("button", { class: "namecard" + (pick === n ? " on" : ""), onclick: () => { S.pick = n; render(); } }, n))),
+      pick
+        ? h("div", { class: "card note", role: "alert" },
+            h("p", { class: "confirm" }, `${pick}님에게 투표할까요?`),
+            h("p", { class: "sub" }, "한 번 투표하면 바꿀 수 없어요. 다음 화면의 줄을 단톡방에 올려요."),
+            h("div", { class: "row" },
+              h("button", { onclick: () => { S.pick = ""; render(); } }, "아니요"),
+              h("button", { class: "primary", onclick: () => { store.set(vtKey(), JSON.stringify([S.me, pick])); if (RELAY) livePublish(voteEvent(g, S.me, pick)); go("j5"); } }, "투표하기")))
+        : null,
+      h("button", { class: "ghost", onclick: () => go("j3") }, "무대로 돌아가기"));
+  },
+
+  // 이 화면은 제시어를 계산하지도 그리지도 않는다. 정답 판정은 결과 공개(j4)에서만 한다
+  j6() {
+    const g = S.game, gs = gsState();
+    if (gs !== "open" && gs !== "done") { S.view = "j5"; return views.j5(); }
+    const head = h("div", { class: "row-between" }, h("h2", null, "제시어 맞히기"), roundChip());
+    if (gs === "done") {
+      return h("div", null, head,
+        h("div", { class: "card stamp" }, h("p", { class: "spyname" }, "도전 완료")),
+        liveBar(),
+        h("p", { class: "sub" }, "정답인지는 결과 공개 때 알려져요. 지목된 사람이 모두 도전하면 다 같이 결과 공개를 눌러요."),
+        h("div", { class: "card note" }, h("h3", null, "단톡방에 알리기"), shareBlock(doneText(g, S.me), "도전 완료 줄 복사하기")),
+        resultAsk(),
+        h("button", { class: "ghost", onclick: () => go("j3") }, "무대로 돌아가기"));
+    }
+    const inp = h("input", { type: "text", placeholder: "제시어 입력", "aria-label": "제시어 입력", autocomplete: "off", maxlength: 30 });
+    const submit = () => {
+      const t = inp.value;
+      if (!t.trim()) { toast("답을 입력해 주세요"); return; }
+      store.set(gtKey(), t);
+      store.set(gsKey(), "done");
+      if (RELAY) livePublish(doneEvent(g, S.me));
+      render();
+    };
+    inp.addEventListener("keydown", (e) => { if (e.key === "Enter") submit(); });
+    return h("div", null, head,
+      h("div", { class: "card note" },
+        h("h3", null, "제시어가 뭘까요?"),
+        h("p", { class: "sub" }, "한 번만 도전할 수 있어요. 틀려도 다시 못 해요. 정답 여부는 결과 공개 때 알려져요."),
+        inp,
+        h("button", { class: "primary", onclick: submit }, "답하기")),
+      S.askResult
+        ? h("div", { class: "card note", role: "alert" },
+            h("p", { class: "confirm" }, "답하지 않고 결과를 볼까요?"),
+            h("p", { class: "sub" }, "오답으로 처리되고 결과가 바로 공개돼요."),
+            h("div", { class: "row" },
+              h("button", { onclick: () => { S.askResult = false; render(); } }, "취소"),
+              h("button", { class: "primary", onclick: () => { store.set(gtKey(), ""); store.set(gsKey(), "done"); if (RELAY) livePublish(doneEvent(g, S.me)); go("j4"); } }, "결과 보기")))
+        : h("button", { class: "ghost", onclick: () => { S.askResult = true; render(); } }, "답하지 않고 결과 보기"));
+  },
+};
+
+// 앱을 카톡으로 내렸다 돌아오면 구독을 다시 확인한다 (RELAY 가 없으면 등록하지 않는다)
+if (RELAY) document.addEventListener("visibilitychange", () => { liveSync(); if (document.visibilityState === "visible" && LV.relay) LV.relay.poke(true); });
+// 화면이 앞에 떠 있는 동안 연결이 조용히 죽는 경우(오류 이벤트 없이)를 잡는다: 20초마다 점검하고 와이파이가 돌아오면 바로 점검한다.
+// 타이머 점검(force 아님)은 재시도 예약·429 쉬는 시간을 존중하고, 복귀·online 만 강제 점검이다. 연결이 살아 있으면 아무 요청도 보내지 않는다. 연결됨 표시가 바뀌었으면 화면을 다시 그린다 (RELAY 가 없으면 타이머를 만들지 않는다)
+if (RELAY) {
+  const livePoll = (force) => {
+    if (!LV.relay || document.visibilityState === "hidden") return;
+    LV.relay.poke(force === true);
+    const on = LV.relay.isLive() && LV.relay.state() !== "off";
+    if (on !== LV.shown && (S.view === "j3" || S.view === "j5" || (S.view === "j6" && gsState() === "done"))) render();
+  };
+  setInterval(() => livePoll(false), 20000);
+  window.addEventListener("online", () => livePoll(true));
+}
+
+// 해시 붙은 링크로 들어오면 바로 입장
+window.addEventListener("hashchange", () => {
+  S.err = "";
+  if (!enterFromLocation() && S.err) { const e = S.err; go("home"); S.err = e; render(); toast(e); }
+});
+if (!enterFromLocation()) render();
+
+})();
+</script>
+</body>
+</html>
