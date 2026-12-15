@@ -1902,6 +1902,9 @@ function liveSync() {
     LV.res = LV.room.result();
   } else LV.res = LV.room.setGame(g);
   LV.relay.start(topic);
+  // 바뀐 결과(LV.res)로 다시 그린다. go() 는 이 함수보다 먼저 그리므로, 그대로 두면 새 판의 정착 대기(nextWait) 2초 동안
+  // 카드 앞면은 '탭해서 보기'인데 탭은 막혔다 (2026-12-15 실제 주소 시험). 앞면과 탭 판정이 같은 결과를 보게 한다
+  if (["j1", "j2", "j3", "j5", "j8"].includes(S.view)) render();
 }
 function liveState(st) {
   if (st === "live" && LV.pending.length) LV.pending.splice(0).forEach((ev) => livePublish(ev));
