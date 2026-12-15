@@ -628,9 +628,9 @@ const BANK = [
 const BANK_V3 = BANK.map((c) => ({ name: c.name, groups: [...c.groups, ...(MORE_V3[c.name] || [])] }));
 
 /** 링크 접두의 은행 번호. 새로 만드는 판은 항상 이 은행을 쓴다 (ui.js a2) */
-const CURRENT_BANK = 3;
+const CURRENT_BANK = 4; // S22: 4 = 단어는 BANK_V3 와 같고 방 규칙 v4 (접두 숫자 = 형식 판)
 /** 게임이 쓰는 은행: bank 필드가 없으면 옛 은행(SUS1), 2 면 20 카테고리 은행(SUS2), 3 이면 확장 은행(SUS3) */
-const bankOf = (g) => (g.bank === 3 ? BANK_V3 : g.bank === 2 ? BANK : BANK_V1);
+const bankOf = (g) => (g.bank === 3 || g.bank === 4 ? BANK_V3 : g.bank === 2 ? BANK : BANK_V1);
 
 // 게임 코드 인코딩/디코딩 (순수 함수, DOM 없음)
 // 토큰: SUS<은행>.<base64url(utf8("mode~cat~seed~round~이름1|이름2|…"))><체크섬3자>
@@ -638,7 +638,9 @@ const bankOf = (g) => (g.bank === 3 ? BANK_V3 : g.bank === 2 ? BANK : BANK_V1);
 // 접두의 숫자 = 단어 은행. SUS1 = 옛 은행(words-v1.js, 동결), SUS2 = 20 카테고리 은행(words.js 의 BANK, 동결),
 // SUS3 = 확장 은행(words.js 의 BANK_V3 = SUS2 묶음 + words-v3.js 의 새 묶음, 한 게임 안에서는 단어가 안 겹치게 출제). 본문 형식·체크섬은 같다.
 // 게임 객체의 bank 필드: 없으면 1(옛 은행), 2·3 이면 그 은행.
-const SUPPORTED = [1, 2, 3];
+// SUS4 = 형식 판 4 (S22): 단어는 SUS3 과 같고(BANK_V3) 방 규칙 v4. 본문은 6칸 `mode~cat~seed~round~opt~이름|…` (opt: 1 = 스파이 모드).
+// 링크에는 창립 인원만 싣는다 (게임 객체의 founders). 늘거나 줄어든 명단은 중계 이벤트로만 산다.
+const SUPPORTED = [1, 2, 3, 4];
 const prefixOf = (bank) => "SUS" + bank + ".";
 const B64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
 const NAME_UNITS = 6;
@@ -649,6 +651,11 @@ const MAX_PLAYERS = 8;
 const ROUND_MAX = 99;
 const INPUT_MAX = 20000;
 const LINK_MAX = 230; // 링크 해시(토큰 이스케이프 + "-e") 길이 상한
+const MAX_PLAYERS_V4 = 12;
+const NAMES_BYTES_V4 = 180; // 12명 x 5글자(15바이트)까지
+const LINK_MAX_V4 = 320;
+/** 링크에 실리는 이름들 (SUS4: 창립 인원. 그 밖은 현재 명단 그대로) */
+const linkNames = (g) => (g.bank === 4 && Array.isArray(g.founders) ? g.founders : g.names);
 
 function b64e(bytes) {
   let o = "";
@@ -734,7 +741,7 @@ function tokenFromLocation(hash, search) {
   return l ? fromLinkToken(l[0]) : "";
 }
 
-const rawOf = (g) => `${g.mode}~${g.cat}~${g.seed}~${g.round}~${g.names.join("|")}`;
+const rawOf = (g) => g.bank === 4 ? `${g.mode}~${g.cat}~${g.seed}~${g.round}~${g.opt0 ?? g.opt ?? 0}~${linkNames(g).join("|")}` : `${g.mode}~${g.cat}~${g.seed}~${g.round}~${g.names.join("|")}`;
 function tokenOf(g) {
   const body = b64e(new TextEncoder().encode(rawOf(g)));
   return prefixOf(g.bank ?? 1) + body + checksum(body);
@@ -749,16 +756,23 @@ const linkLength = (g) => toLinkToken(tokenOf(g)).length + 2;
  */
 function validGame(g) {
   if (!g || !Array.isArray(g.names)) return false;
-  if (g.bank !== undefined && g.bank !== 2 && g.bank !== 3) return false; // 옛 은행은 필드 없음으로만 표현한다 (왕복 표현 하나)
+  if (g.bank !== undefined && g.bank !== 2 && g.bank !== 3 && g.bank !== 4) return false; // 옛 은행은 필드 없음으로만 표현한다 (왕복 표현 하나)
   if (!Number.isInteger(g.mode) || g.mode < 0 || g.mode > 2) return false;
   if (!Number.isInteger(g.cat) || g.cat < 0 || g.cat > 99) return false;
   if (typeof g.seed !== "string" || !/^[A-Za-z0-9]{6}$/.test(g.seed)) return false;
   if (!Number.isInteger(g.round) || g.round < 1 || g.round > ROUND_MAX) return false;
-  const n = g.names;
-  if (n.length < MIN_PLAYERS || n.length > MAX_PLAYERS) return false;
-  if (!n.every((x) => typeof x === "string" && x !== "" && cleanName(x) === x && byteLen(x) <= NAME_BYTES)) return false;
-  if (new Set(n).size !== n.length) return false;
-  return byteLen(n.join("")) <= NAMES_BYTES && linkLength(g) <= LINK_MAX;
+  const v4 = g.bank === 4;
+  const okNames = (n) => Array.isArray(n) && n.length >= MIN_PLAYERS && n.length <= (v4 ? MAX_PLAYERS_V4 : MAX_PLAYERS)
+    && n.every((x) => typeof x === "string" && x !== "" && cleanName(x) === x && byteLen(x) <= NAME_BYTES) && new Set(n).size === n.length;
+  if (!okNames(g.names)) return false;
+  if (v4) {
+    const o = g.opt0 ?? g.opt;
+    if (o !== undefined && o !== 0 && o !== 1) return false;
+    if (g.opt !== undefined && g.opt !== 0 && g.opt !== 1) return false;
+    if (g.founders !== undefined && !okNames(g.founders)) return false;
+    return byteLen(linkNames(g).join("")) <= NAMES_BYTES_V4 && linkLength(g) <= LINK_MAX_V4;
+  }
+  return byteLen(g.names.join("")) <= NAMES_BYTES && linkLength(g) <= LINK_MAX;
 }
 
 /** game -> "SUS1.xxxx" / "SUS2.xxxx" / "SUS3.xxxx" (잘못된 입력이면 throw) */
@@ -776,9 +790,10 @@ function decodeBody(body, bank) {
   let raw;
   try { raw = new TextDecoder("utf-8", { fatal: true }).decode(bytes); } catch { return null; }
   const p = raw.split("~");
-  if (p.length !== 5) return null;
+  if (p.length !== (bank === 4 ? 6 : 5)) return null;
   if (!/^[0-9]+$/.test(p[0]) || !/^[0-9]+$/.test(p[1]) || !/^[0-9]+$/.test(p[3])) return null;
-  const g = { mode: Number(p[0]), cat: Number(p[1]), seed: p[2], round: Number(p[3]), names: p[4].split("|") };
+  const g = { mode: Number(p[0]), cat: Number(p[1]), seed: p[2], round: Number(p[3]), names: p[p.length - 1].split("|") };
+  if (bank === 4) { if (p[4] !== "0" && p[4] !== "1") return null; g.opt = Number(p[4]); }
   if (bank !== 1) g.bank = bank;
   return validGame(g) ? g : null;
 }
@@ -832,6 +847,27 @@ function buildLink(base, game) {
 // 결정적 도출: 같은 (seed, round, names) 면 모든 폰에서 같은 결과. DOM 없음.
 
 
+/**
+ * S22 규칙 상수: 규칙을 바꿀 때는 여기와 liveOutcome(vote.js) 한 곳만 고친다 (계획서 4.8·10.1절).
+ * LIAR_WIN_RULE: "somenone" 지목된 라이어가 모두 못 맞히면 시민 승 (한 명 이상 지목) / "all" 라이어 전원 지목 + 전원 실패 / "any" 지목된 라이어 중 한 명이라도 실패
+ * AGENT_POINTED_RULE: "citizens" 스파이가 지목되면 시민 승 / "none" 효과 없음 (스파이가 있는 판에만 적용)
+ * AGENT_CHANCE: 스파이 모드가 켜진 방(5명 이상)에서 한 판에 스파이가 실제로 있을 확률 (10칸 중 몇 칸: 기본 3/10). 1 이면 켜진 판마다 항상 있음, 0 이면 없음.
+ *   있고 없고는 (시드·판·명단)만으로 결정적으로 정해지고 중계로는 아무것도 보내지 않는다 (stream "agentOn", 깜짝 모드의 헷갈림 추첨과 따로)
+ * LATE_POINTED_RULE: 결과(승패 창)를 이미 본 사람이 늦게 도착한 표로 새로 지목됐을 때: "wrong" 오답으로 자동 처리 (다른 값은 아직 구현 없음, "wrong" 으로 본다)
+ */
+const RULES4 = Object.freeze({
+  LIAR2_MIN: 7, MAX_PLAYERS: MAX_PLAYERS_V4, AGENT_MIN: 5, LIAR_RULE_MIN_BANK: 4,
+  LIAR_WIN_RULE: "somenone", AGENT_POINTED_RULE: "citizens", AGENT_ANNOUNCE: true,
+  REMOVE_BETWEEN_ROUNDS: true, NEXT_SETTLE_MS: 2000, AGENT_CHANCE: 3 / 10, LATE_POINTED_RULE: "wrong",
+});
+const ver = (g) => g.bank ?? 1;
+/** 이 판의 수상한 사람(라이어) 수: 규칙 판(LIAR_RULE_MIN_BANK) 이상이고 그 판 인원이 LIAR2_MIN 이상이면 2 */
+const liarCount = (g) => (ver(g) >= RULES4.LIAR_RULE_MIN_BANK && g.names.length >= RULES4.LIAR2_MIN ? 2 : 1);
+/** 스파이 모드가 켜져 있는가 (사전 안내용: 이 판에 스파이가 실제로 있는지는 드러내지 않는다): SUS4 + 옵션 켜짐 + 인원 AGENT_MIN 이상 */
+const agentMode = (g) => ver(g) >= 4 && g.opt === 1 && g.names.length >= RULES4.AGENT_MIN;
+/** 이 판에 스파이가 실제로 있는가: 스파이 모드가 켜져 있고 (시드·판·명단)으로 정해진 10칸 추첨이 AGENT_CHANCE 안에 든 판 (매 판 결정적) */
+const agentOn = (g) => agentMode(g) && pickInt(stream(g, "agentOn"), 10) < Math.round(RULES4.AGENT_CHANCE * 10);
+
 function fnv1a(s) {
   let h = 0x811c9dc5;
   for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 0x01000193);
@@ -864,7 +900,8 @@ const SURPRISE_CONFUSE = 1 / 3; // 깜짝 모드에서 헷갈림 판이 될 확�
 
 /** 판 번호와 무관한 게임 단위 난수열 (같은 시드·이름이면 판이 바뀌어도 같다) */
 function gameStream(g, salt) {
-  const r = mulberry32(fnv1a(`${salt}|${g.seed}|${g.names.join("|")}`));
+  // SUS4: 이름 없이 시드만 (명단이 늘고 줄어도 한 방 안에서 제시어가 안 겹친다)
+  const r = mulberry32(fnv1a(ver(g) >= 4 ? `${salt}|${g.seed}` : `${salt}|${g.seed}|${g.names.join("|")}`));
   r(); r();
   return r;
 }
@@ -895,7 +932,7 @@ function derive(g) {
   const rc = stream(g, "word");
   const bank = bankOf(g);
   let cat, group, wi;
-  if (g.bank === 3) ({ cat, group, wi } = pickV3(g, bank));
+  if (g.bank === 3 || g.bank === 4) ({ cat, group, wi } = pickV3(g, bank));
   else {
     cat = g.cat >= 1 && g.cat <= bank.length ? bank[g.cat - 1] : bank[pickInt(rc, bank.length)];
     group = cat.groups[pickInt(rc, cat.groups.length)];
@@ -903,6 +940,10 @@ function derive(g) {
   }
   const ci = (wi + 1 + pickInt(rc, group.length - 1)) % group.length;
   const spy = pickInt(stream(g, "spy"), n);
+  const spies = [spy];
+  if (liarCount(g) === 2) { const rest = g.names.map((_, i) => i).filter((i) => i !== spy); spies.push(rest[pickInt(stream(g, "spy2"), rest.length)]); }
+  let agent = -1;
+  if (agentOn(g)) { const rest = g.names.map((_, i) => i).filter((i) => !spies.includes(i)); agent = rest[pickInt(stream(g, "agent"), rest.length)]; }
   return {
     confuse,
     catName: cat.name,
@@ -910,16 +951,22 @@ function derive(g) {
     confuseWord: group[ci],
     spy,
     spyName: g.names[spy],
+    spies,
+    spyNames: spies.map((i) => g.names[i]),
+    agent,
+    agentName: agent >= 0 ? g.names[agent] : "",
     order: shuffleSeeded(g.names, stream(g, "order")),
   };
 }
 
 /** 내 카드: 모든 종류가 같은 3줄 구조 {top, big, bottom} 라서 어깨너머로 구분되지 않는다 */
 function cardFor(g, d, name) {
-  const isSpy = name === d.spyName;
+  const isSpy = d.spyNames.includes(name);
   const bottom = `카테고리 · ${d.catName}`;
-  if (isSpy && !d.confuse) return { top: "당신은", big: "수상한 사람", bottom };
-  return { top: "제시어", big: isSpy ? d.confuseWord : d.word, bottom };
+  // SUS4: 모든 카드에 같은 모양의 접힌 "추가 정보" 칸이 있다. 스파이 카드만 내용이 있다 (카드 위 3줄은 시민과 같다)
+  const extra = ver(g) >= 4 ? { extra: name === d.agentName && d.agent >= 0 ? `수상한 사람 · ${d.spyNames.join(", ")} / ${d.confuse ? `수상한 쪽 단어 · ${d.confuseWord}` : "수상한 쪽은 단어 없음 (카테고리만 알아요)"}` : "추가 정보 없음" } : {};
+  if (isSpy && !d.confuse) return { top: "당신은", big: "수상한 사람", bottom, ...extra };
+  return { top: "제시어", big: isSpy ? d.confuseWord : d.word, bottom, ...extra };
 }
 
 const B62 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
@@ -949,6 +996,10 @@ function fitSeed(cand, base) {
 
 /** 다음 판: 판 번호만 +1 (결정적). 99판 다음은 시드를 새로 파생해 1판으로 */
 function nextGame(g) {
+  if (ver(g) >= 4) { // SUS4: 판 번호만 +1 (시드를 안 바꾼다). 99판 다음은 새 시드 = 새 방
+    if (g.round < ROUND_MAX) return { ...g, round: g.round + 1 };
+    return { ...g, seed: seedFrom(`next|${g.seed}|${g.round}`), round: 1, founders: g.names.slice(), opt0: g.opt ?? 0 };
+  }
   if (g.round < ROUND_MAX) return fitSeed({ ...g, round: g.round + 1 }, `bump|${g.seed}|${g.round}`) || { ...g, round: g.round + 1 };
   const base = `next|${g.seed}|${g.round}`;
   return fitSeed({ ...g, seed: seedFrom(base), round: 1 }, base) || { ...g, seed: seedFrom(base), round: 1 };
@@ -976,7 +1027,7 @@ function dropPlayers(g, removed) {
 }
 
 /** 게임 단위 키: 판이 바뀌어도 같다 (이름 잠금용) */
-const gameKey = (g) => fnv1a(`${g.seed}|${g.names.join("|")}`).toString(36);
+const gameKey = (g) => (ver(g) >= 4 ? "r4." + fnv1a(`room|${g.seed}`).toString(36) : fnv1a(`${g.seed}|${g.names.join("|")}`).toString(36));
 
 /**
  * 한 판에 카드 한 장. openedBy: 이 폰이 이 판에서 카드를 연 이름(없으면 ""), me: 지금 이름.
@@ -1010,13 +1061,32 @@ const checkinRule = (round = 1) =>
 const CHECKIN_SUB = "카드를 열기 전에 올려요. 이 판 링크가 올라온 뒤에 같은 이름 줄이 이미 있으면 카드를 열지 말고 단톡방에 말해요. 내가 잘못 골랐다면 카드를 열기 전에 ‘이름 잘못 골랐어요’로 바로잡아요.";
 /** 실시간 판의 입장 규칙: 같은 이름은 앱이 막아 준다 (입장 줄을 올릴 필요 없음) */
 const LIVE_JOIN = "링크를 열고 내 이름을 골라 비밀 카드를 봐요. 다른 폰이 이미 고른 이름은 막혀요.";
+/** SUS4 구성 한 줄 (사전 안내): "7명 · 수상한 사람 2명 · 스파이 모드". 모드가 켜졌다는 것만 알리고 이 판에 스파이가 있는지는 숨긴다 */
+function rulesLine(g) {
+  const n = g.names.length, L = liarCount(g);
+  return `${n}명 · 수상한 사람 ${L}명` + (agentMode(g) && RULES4.AGENT_ANNOUNCE ? " · 스파이 모드" : "");
+}
+/** 새 판 열기용 구성 안내: "시민 3~4 · 수상한 사람 1 · 스파이 0~1" (n: 인원, ag: 스파이 모드 켬 여부). 스파이가 있고 없음은 판마다 달라서 범위로만 적는다 */
+function crewLine(n, ag) {
+  const g = { bank: 4, names: new Array(n).fill(""), opt: ag ? 1 : 0 }, L = liarCount(g), a = agentMode(g) && RULES4.AGENT_ANNOUNCE;
+  return a ? `시민 ${n - L - 1}~${n - L} · 수상한 사람 ${L} · 스파이 0~1` : `수상한 사람 ${L}명`;
+}
+/** 스파이 모드가 켜진 방의 한 줄 안내 (있고 없음은 말하지 않는다) */
+const AGENT_MODE_NOTE = "스파이 모드 · 이번 판에 스파이가 있을 수도 있어요";
+/** 인원 기준 한 줄: "지금 6명: 수상한 사람 1명 · 7명부터 2명" */
+const liarHint = (n) => `지금 ${n}명: 수상한 사람 ${n >= RULES4.LIAR2_MIN ? 2 : 1}명 · ${RULES4.LIAR2_MIN}명부터 2명`;
 const inviteText = (g, link, live = false) =>
-  `🕵️ 수상한 단톡방 ${g.names.length}명 모여라!\n우리 중 딱 한 명만 다른 단어를 받았어요. ${live ? LIVE_JOIN : `링크를 열고 ${checkinRule(g.round)}`} (남의 카드를 보면 반칙!)\n👉 ${link}`;
+  ver(g) >= 4
+    ? `🕵️ 수상한 단톡방 ${rulesLine(g)} 모여라!\n우리 중 ${liarCount(g) === 1 ? "딱 한 명만" : `${liarCount(g)}명만`} 다른 단어를 받았어요. ${live ? LIVE_JOIN + " 이름이 없으면 ‘새로 들어가기’로 중간에도 들어올 수 있어요." : `링크를 열고 ${checkinRule(g.round)}`}${agentMode(g) && RULES4.AGENT_ANNOUNCE ? ` ${AGENT_MODE_NOTE}.` : ""} (남의 카드를 보면 반칙!)\n👉 ${link}\n안 열리면 창을 닫고 다시 열어요. 붙여 넣을 때는 링크 하나만!`
+    : `🕵️ 수상한 단톡방 ${g.names.length}명 모여라!\n우리 중 딱 한 명만 다른 단어를 받았어요. ${live ? LIVE_JOIN : `링크를 열고 ${checkinRule(g.round)}`} (남의 카드를 보면 반칙!)\n👉 ${link}`;
 /** 카드를 열기 전에 올리는 선점 한 줄 (판 번호 포함: 지난 판의 줄과 섞이지 않게). 이름을 바꾼 적이 있으면 횟수를 덧붙인다 */
 const checkinText = (name, renames = 0, round = 1) => `✋ ${round}판 ${name} 들어왔어요${renames > 0 ? ` (이름 바꿈 ${renames}회)` : ""}`;
 /** 이름이 겹쳐 판을 버릴 때 올리는 글 (비밀 없음). nx: 다음 판 */
 const dupText = (g, nx, link) =>
   `🔁 이름이 겹쳐서 ${g.round}판은 무효! ${nx.round}판 링크 👉 ${link}\n남의 이름을 잘못 고른 사람은 카드를 누르기 전에 ‘이름 잘못 골랐어요’부터 눌러 주세요.\n위에 올라온 ${g.round}판 링크는 누르지 말고 이 링크로 들어와요. 아직 안 연 사람도요.`;
+/** 명단이 엇갈려 판을 버릴 때 올리는 글 (비밀 없음) */
+const voidText = (g, nx, link) =>
+  `🔁 명단이 엇갈려서 ${g.round}판은 무효! ${nx.round}판 링크 👉 ${link}\n위에 올라온 ${g.round}판 링크는 누르지 말고 이 링크로 들어와요. 아직 안 연 사람도요.`;
 const FINISH_NOTE = "힌트가 끝나면 가장 수상한 사람을 골라 투표해요. ‘투표하기’로 만든 한 줄을 단톡방에 올려도 되고, 이름만 써서 투표해도 돼요. 표가 가장 많은 사람이 지목되고(동점이면 모두), 지목된 사람은 폰에서 제시어를 한 번 도전해요(정답 여부는 결과 공개 때 알려져요). 도전 완료 줄 대신 말로 ‘했어요’만 해도 돼요. 지목된 사람이 모두 도전을 마치면 다 같이 ‘결과 공개’를 누르고, 수상한 사람은 결과 줄을 올려요. 일찍 누르면 제시어가 보여서 그 판은 도전할 수 없어요!";
 /** 규칙 목록. home: 홈 화면에서만 보인다 */
 const RULES = [
@@ -1035,6 +1105,7 @@ const LIVE_RULES = [
 const orderText = (g, d, live = false) =>
   `🕵️ 수상한 단톡방 ${g.round}판 · ${d.catName} · 순서 ${d.order.join("→")}\n힌트는 한 줄씩 2바퀴, 제시어를 직접 말하면 반칙! 다 돌았으면 앱에서 투표하기! ${live ? "지목된 사람이 도전을 마치면 승패가 모든 폰에 떠요!" : "지목된 사람이 도전을 마친 뒤에 다 같이 결과 공개!"}`;
 const resultText = (g, d, link) =>
+  ver(g) >= 4 ? `🔓 ${g.round}판: 수상한 사람은 ${d.spyNames.join(", ")}님! 제시어는 ${d.word}${d.confuse ? ` (수상한 사람 카드는 ${d.confuseWord})` : ""}${d.agentName ? `\n스파이는 ${d.agentName}님!` : agentMode(g) ? "\n이번 판에는 스파이가 없었어요." : ""}\n🙋 맞힌 사람은 손!\n다음 판 👉 ${link}` :
   `🔓 ${g.round}판: 수상한 사람은 ${d.spyName}님! 제시어는 ${d.word}${d.confuse ? ` (${d.spyName}님 카드는 ${d.confuseWord})` : ""}\n${d.confuse ? `${d.spyName}님, 언제 눈치챘어요?` : `${d.spyName}님, 들킬 뻔한 순간은?`} 🙋 맞힌 사람은 손!\n다음 판 👉 ${link}`;
 
 /** 이 폰에 더 큰 판 번호의 같은 게임(같은 시드·같은 이름)이 있으면 그 판(last)을, 아니면 null. 누른 링크(link)와 비교한다 */
@@ -1044,6 +1115,28 @@ function newerLastGame(last, link) {
 }
 const dropText = (g, removed, link) =>
   `🕵️ 수상한 단톡방 새 판 · ${removed.join(", ")}님 빼고 ${g.names.length}명\n위에 올라온 입장 줄은 지난 판 거예요. 이 글 아래 줄만 봐요.\n👉 ${link}`;
+
+/** SUS4 규칙 설명 (규칙 목록·투표 안내·승패 안내가 같은 말을 쓴다). 모두 RULES4 만 읽는다 */
+function winRuleText(g) {
+  const L = liarCount(g), a = agentMode(g) && RULES4.AGENT_ANNOUNCE;
+  const tail = a && RULES4.AGENT_POINTED_RULE === "citizens" ? " 스파이가 있는 판에서 스파이가 지목되면, 수상한 사람을 못 찾았거나 맞혀도 시민 승이에요(이 규칙이 먼저)." : "";
+  if (L === 1) return `수상한 사람이 지목되지 않았거나 지목돼도 제시어를 맞히면 수상한 사람 승, 지목된 수상한 사람이 못 맞히면 시민 승이에요.${tail}`;
+  const r = RULES4.LIAR_WIN_RULE;
+  const body = r === "all" ? "수상한 사람 두 명을 모두 지목하고 모두 제시어를 못 맞혀야 시민 승이에요. 한 명이라도 놓치거나 맞히면 수상한 사람 승이에요."
+    : r === "any" ? "지목된 수상한 사람 중 한 명이라도 제시어를 못 맞히면 시민 승이에요. 아무도 못 찾았거나 지목된 사람이 모두 맞히면 수상한 사람 승이에요."
+      : "수상한 사람을 한 명 이상 지목했고 지목된 수상한 사람이 모두 제시어를 못 맞히면 시민 승이에요. 아무도 못 찾았거나 한 명이라도 맞히면 수상한 사람 승이에요.";
+  return body + tail;
+}
+const voteHintV4 = (g) => liarCount(g) === 2
+  ? `가장 수상한 한 명을 골라요. 표를 많이 받은 2명이 지목돼요. 표를 두 사람에게 나눠야 두 명이 지목돼요.${RULES4.LIAR_WIN_RULE === "all" ? " 수상한 사람 두 명을 모두 지목해야 해요." : ""}`
+  : "가장 수상한 사람을 한 명 골라요.";
+/** SUS4 실시간 규칙 목록 */
+const liveRulesV4 = (g) => [
+  { home: true, text: `${LIVE_JOIN} ${liarCount(g) === 1 ? "한 명만" : `${liarCount(g)}명만`} 다른 단어(또는 제시어 없음)를 받아요.${agentMode(g) && RULES4.AGENT_ANNOUNCE ? " 스파이 모드예요: 판마다 스파이가 있을 수도 없을 수도 있고, 스파이는 시민 제시어를 알고 수상한 사람을 도와요." : ""}` },
+  RULES[1],
+  { text: `힌트가 끝나면 앱에서 투표해요. ${liarCount(g) === 2 ? "표를 많이 받은 2명(경계 동점이면 모두)이 지목돼요." : "한 사람이 과반수를 받으면(모두 투표하면 최다 득표, 동점이면 모두) 지목돼요."} 지목된 사람의 폰에 제시어 창이 열리고, 지목된 사람이 모두 도전하면 승패가 모든 폰에 떠요.` },
+  { text: `${winRuleText(g)} 승패 창에서 ‘다음 판 시작’을 누르면 링크를 다시 올리지 않아도 다음 판으로 가요. 중간에 들어오는 사람은 다음 판부터 함께해요.` },
+];
 
 // 투표 줄·맞히기 판정. 순수 함수만 (DOM·저장소 없음). 표는 단톡방 말풍선이 모은다.
 
@@ -1124,34 +1217,64 @@ const doneText = (g, name) => `🎯 ${g.round}판 ${name}님 제시어 도전 �
 /** 결과 줄 (결과 공개 뒤에 올림). 입력한 글을 싣지 않는다: 동점으로 여럿이 지목돼도 먼저 올린 줄로 제시어가 새지 않는다 */
 const guessText = (g, name, right) => `🎯 ${g.round}판 ${name}님 도전 → ${right ? "정답!" : "오답"}`;
 
-/** 승패 표 (화면 안내·테스트용; 앱이 점수를 세지는 않는다). pointed: 지목된 이름들, guessRight: 수상한 사람의 맞히기 결과 */
+/**
+ * 승패 결정 한 곳 (S22). rights: {이름: 정답 여부}. 규칙은 RULES4 (LIAR_WIN_RULE·AGENT_POINTED_RULE)만 읽는다.
+ * 라이어 1명·스파이 없음이면 예전 규칙과 정확히 같다: 지목된 라이어가 못 맞히면 시민 승.
+ */
+function decideWinner(d, pointed, rights, rules = RULES4) {
+  const liars = d.spyNames, caught = liars.filter((n) => pointed.includes(n));
+  if (d.agentName && rules.AGENT_POINTED_RULE === "citizens" && pointed.includes(d.agentName)) return { winner: "citizens", why: "agent", caught, fail: [] };
+  if (!caught.length) return { winner: "spy", why: "missed", caught, fail: [] };
+  const fail = caught.filter((n) => !(rights && rights[n] === true));
+  const rule = rules.LIAR_WIN_RULE;
+  const cit = liars.length === 1 ? fail.length === 1
+    : rule === "all" ? caught.length === liars.length && fail.length === liars.length
+      : rule === "any" ? fail.length > 0
+        : fail.length === caught.length;
+  return { winner: cit ? "citizens" : "spy", why: cit ? "found" : "guessed", caught, fail };
+}
+
+/** 승패 표 (화면 안내·테스트용; 앱이 점수를 세지는 않는다). pointed: 지목된 이름들, guessRight: 수상한 사람의 맞히기 결과 (true/false, 또는 {이름: 정답 여부}) */
 function outcome(g, pointed, guessRight) {
-  const spy = derive(g).spyName;
-  return pointed.includes(spy) && !guessRight ? "citizens" : "spy";
+  const d = derive(g);
+  const rights = typeof guessRight === "object" && guessRight ? guessRight : Object.fromEntries(d.spyNames.map((n) => [n, guessRight === true]));
+  return decideWinner(d, pointed, rights).winner;
 }
 
 /**
  * 실시간 판의 승패 (S21, 승패 창). res: live 의 reduce 결과 (pointed·doneAll·rights).
  * 지목된 사람이 모두 도전을 마쳐야 정해진다. 수상한 사람이 지목됐다면 그 사람의 정답 여부(rights)까지 와야 한다. 아직이면 null.
- * 수상한 사람을 못 찾았거나, 찾았어도 제시어를 맞히면 수상한 사람 승. 찾았고 못 맞히면 시민 승 (outcome 과 같은 규칙).
+ * (스파이가 지목돼 시민이 이기는 판은 라이어의 정답 여부를 기다리지 않는다.)
  */
 function liveOutcome(g, res) {
   if (!res || !res.pointed || !res.pointed.length || !res.doneAll) return null;
   const d = derive(g);
-  const caught = res.pointed.includes(d.spyName);
-  const r = res.rights ? res.rights[d.spyName] : undefined;
-  if (caught && typeof r !== "boolean") return null;
-  return { winner: outcome(g, res.pointed, r === true), caught, spyRight: caught ? r : null, spy: d.spyName, word: d.word, confuse: d.confuse, confuseWord: d.confuseWord, pointed: res.pointed.slice() };
+  const agentCaught = !!d.agentName && res.pointed.includes(d.agentName) && RULES4.AGENT_POINTED_RULE === "citizens";
+  const caught = d.spyNames.filter((n) => res.pointed.includes(n));
+  if (!agentCaught && caught.some((n) => !res.rights || typeof res.rights[n] !== "boolean")) return null;
+  const w = decideWinner(d, res.pointed, res.rights || {});
+  const first = d.spyName;
+  return {
+    winner: w.winner, why: w.why, caught: w.caught.length > 0, caughtNames: w.caught, failNames: w.fail, rightNames: w.caught.filter((n) => !w.fail.includes(n)),
+    spyRight: w.caught.includes(first) ? res.rights[first] : null, spy: first, spies: d.spyNames.slice(), agentName: d.agentName, agentCaught,
+    word: d.word, confuse: d.confuse, confuseWord: d.confuseWord, pointed: res.pointed.slice(),
+  };
 }
 const outcomeTitle = (o) => (o.winner === "spy" ? "수상한 사람 승리!" : "시민 승리!");
-const outcomeWhy = (o) =>
-  !o.caught ? `${o.pointed.join(", ")}님이 지목돼서 수상한 사람을 놓쳤어요.`
-    : o.spyRight ? `${o.spy}님이 지목됐지만 제시어를 맞혔어요.`
-      : `${o.spy}님을 찾아냈고 제시어도 못 맞혔어요.`;
+const outcomeWhy = (o) => {
+  if (o.why === "agent") return `스파이 ${o.agentName}님이 지목돼서 시민이 이겼어요. 스파이를 찾아냈어요.`;
+  if (!o.caught) return `${o.pointed.join(", ")}님이 지목돼서 수상한 사람을 놓쳤어요.`;
+  if (o.spies.length === 1) return o.spyRight ? `${o.spy}님이 지목됐지만 제시어를 맞혔어요.` : `${o.spy}님을 찾아냈고 제시어도 못 맞혔어요.`;
+  if (o.winner === "citizens") return `${o.caughtNames.join(", ")}님을 찾아냈고 제시어도 못 맞혔어요.`;
+  return o.rightNames.length ? `${o.rightNames.join(", ")}님이 지목됐지만 제시어를 맞혔어요.` : `수상한 사람 ${o.spies.length}명을 모두 찾지는 못했어요.`;
+};
 
 // 실시간 규칙 (S20·S21). DOM·네트워크·저장소 없음. 타이머만 주입받는다.
 // 이벤트는 이름·표·도전의 정답 여부(o: 1/0)·이 게임에서만 쓰는 무작위 폰 번호(d)만 싣는다:
 // 제시어·수상한 사람·모드·카드·입력한 글은 절대 담지 않는다.
+
+
+const bytesOf = (s) => new TextEncoder().encode(s).length;
 
 const LIVE_V = 1;
 /** 마감을 처음 받은 뒤 기다리는 시간. 그사이 온 다른 마감·표까지 넣어 다시 판정한다 */
@@ -1159,8 +1282,9 @@ const SETTLE_MS = 2000;
 const NAME_MAX = 12;
 
 /** 한 방(시드+이름)의 중계 주제. 이름·제시어가 그대로 들어 있지 않다. 판 번호는 메시지 r 에 있다 */
-const topicFor = (g) =>
-  "sus-" + fnv1a(`live-a|${g.seed}|${g.names.join("|")}`).toString(36) + fnv1a(`live-b|${g.names.join("|")}|${g.seed}`).toString(36);
+const topicFor = (g) => (g.bank ?? 1) >= 4
+  ? "sus4-" + fnv1a(`live4-a|${g.seed}`).toString(36) + fnv1a(`live4-b|${g.seed}`).toString(36)
+  : "sus-" + fnv1a(`live-a|${g.seed}|${g.names.join("|")}`).toString(36) + fnv1a(`live-b|${g.names.join("|")}|${g.seed}`).toString(36);
 
 // ---------- 이벤트 만들기 (키는 v,k,r,a,b,t,o,d,f 뿐) ----------
 const voteEvent = (g, a, b) => ({ v: LIVE_V, k: "vote", r: g.round, a, b });
@@ -1172,7 +1296,14 @@ const claimEvent = (g, a, d, take = false) => (take ? { v: LIVE_V, k: "claim", r
 /** 이름 내려놓기 (이름을 잘못 골랐을 때) */
 const freeEvent = (g, a, d) => ({ v: LIVE_V, k: "free", r: g.round, a, d });
 
+/** SUS4 (S22): 이 이름·이 폰으로 들어오고 싶다 (r: 보낸 폰의 지금 판). 대기자가 되고 다음 판부터 참여한다 */
+const joinEvent = (g, a, d) => ({ v: LIVE_V, k: "join", r: g.round, a, d });
+/** SUS4: r 판을 이 명단으로 시작. n 전체 명단, x 이번에 뺀 이름, ag 스파이 옵션, b 이전 판 명단(만료 복구 때만) */
+const nextEvent = (round, n, x, ag, b) => ({ v: LIVE_V, k: "next", r: round, n: [...n], x: [...x], ag: ag ? 1 : 0, ...(b ? { b: [...b] } : {}) });
+
 const isName = (x) => typeof x === "string" && x.length > 0 && x.length <= NAME_MAX;
+/** 이름이 링크 규칙(cleanName 으로 바뀌지 않음, 18바이트 이하)을 지키는가: 새 방(SUS4)의 join·next 이름은 이 규칙을 모두 지켜야 명단에 들어간다 */
+const isRuleName = (x) => isName(x) && cleanName(x) === x && new TextEncoder().encode(x).length <= NAME_BYTES;
 const isDev = (x) => typeof x === "string" && /^[a-z0-9]{8,20}$/.test(x);
 
 /** 중계에서 받은 글(JSON 문자열)을 검사해 정규화. 모양이 틀리면 null (예외를 던지지 않는다). 알 수 없는 필드는 버린다 */
@@ -1183,9 +1314,17 @@ function parseEvent(text) {
   if (!Number.isInteger(o.r) || o.r < 1 || o.r > 99) return null;
   if (o.k === "vote") return isName(o.a) && isName(o.b) ? { v: LIVE_V, k: "vote", r: o.r, a: o.a, b: o.b } : null;
   if (o.k === "done") return !isName(o.a) ? null : o.o === 0 || o.o === 1 ? { v: LIVE_V, k: "done", r: o.r, a: o.a, o: o.o } : { v: LIVE_V, k: "done", r: o.r, a: o.a };
-  if (o.k === "close") return Array.isArray(o.t) && o.t.length >= 1 && o.t.length <= 8 && o.t.every(isName) ? { v: LIVE_V, k: "close", r: o.r, t: [...o.t] } : null;
+  if (o.k === "close") return Array.isArray(o.t) && o.t.length >= 1 && o.t.length <= RULES4.MAX_PLAYERS && o.t.every(isName) ? { v: LIVE_V, k: "close", r: o.r, t: [...o.t] } : null;
   if (o.k === "claim") return !isName(o.a) || !isDev(o.d) ? null : o.f === 1 ? { v: LIVE_V, k: "claim", r: o.r, a: o.a, d: o.d, f: 1 } : { v: LIVE_V, k: "claim", r: o.r, a: o.a, d: o.d };
   if (o.k === "free") return isName(o.a) && isDev(o.d) ? { v: LIVE_V, k: "free", r: o.r, a: o.a, d: o.d } : null;
+  if (o.k === "join") return isRuleName(o.a) && isDev(o.d) ? { v: LIVE_V, k: "join", r: o.r, a: o.a, d: o.d } : null;
+  if (o.k === "next") {
+    const list = (v, lo, hi) => Array.isArray(v) && v.length >= lo && v.length <= hi && v.every(isRuleName) && new Set(v).size === v.length;
+    const M = RULES4.MAX_PLAYERS;
+    if (!list(o.n, 3, M) || !list(o.x, 0, M) || (o.ag !== 0 && o.ag !== 1)) return null;
+    if (o.b !== undefined && !list(o.b, 3, M)) return null;
+    return { v: LIVE_V, k: "next", r: o.r, n: [...o.n], x: [...o.x], ag: o.ag, ...(o.b !== undefined ? { b: [...o.b] } : {}) };
+  }
   return null;
 }
 
@@ -1267,11 +1406,140 @@ function claimsOf(g, items) {
   return Object.fromEntries(owner);
 }
 /** 받은 이벤트 중 가장 큰 판 번호 (다른 사람들이 다음 판으로 갔는지 알아보는 데 쓴다) */
-const maxRoundOf = (items) => items.reduce((m, it) => (it && it.ev && it.ev.r > m ? it.ev.r : m), 0);
+/** join 은 세지 않는다: 합류 대기가 판 번호를 앞당겨 "다른 사람들은 지금 N판" 오경보를 만들면 안 된다 */
+const maxRoundOf = (items) => items.reduce((m, it) => (it && it.ev && it.ev.k !== "join" && it.ev.r > m ? it.ev.r : m), 0);
 
 /** "투표 3/5명" 같은 한 줄 */
 const progressText = (res) => `투표 ${res.count}/${res.N}명`;
 const pointedText = (res) => `${res.pointed.join(", ")}님이 지목됐어요 (표 ${res.tally[res.pointed[0]] || 0}/${res.N})`;
+
+/**
+ * SUS4 방과 명단 (S22 4.2절). 받은 항목을 중계 서버 시각 (time, id) 순으로 한 번 접는다: 결과는 항목의 "집합"만으로 정해진다.
+ * founders: 링크의 창립 명단, ag0: 링크의 스파이 옵션. 결과: { k(현재 판), rosters{판:명단}, ags{판:0|1}, pending[이름], pendingDev{이름:폰}, owners{이름:폰}, rejected{폰:{why,a}} (그 폰의 마지막 거절된 join: 이유와 이름), votedNow[이름] }
+ * join: (가) 명단·대기에 없는 이름 (나) 12명 미만 (다) 이 폰이 명단 이름의 주인이 아님 — 모두 맞을 때만 받아들이고 그때만 이름을 선점한다.
+ * next(r): r === k+1 일 때만, 가장 이른 유효한 것이 이긴다. 유효: x ⊆ 명단 이고 표를 안 올린 사람만(REMOVE_BETWEEN_ROUNDS 가 꺼지면 x 는 비어야 함),
+ *   n = (명단 − x) 그대로 + 대기자에서 순서대로 고른 이름, 3~12명. r > k+1 이면 b(이전 판 명단)를 싣고 있을 때만 b 를 r-1 판 명단으로 삼아 따라간다 (중계 보관 만료 복구).
+ */
+function roomOf(founders, ag0, items, rules = RULES4) {
+  const MAX = rules.MAX_PLAYERS;
+  let k = 1, R = founders.slice(), pending = [], voted = new Set();
+  const rosters = { 1: R.slice() }, ags = { 1: ag0 ? 1 : 0 };
+  const owner = new Map(), held = new Map(), rejected = new Map();
+  const dropOwner = (name) => { const d = owner.get(name); if (d !== undefined) { owner.delete(name); if (held.get(d) === name) held.delete(d); } };
+  const own = (name, d) => { owner.set(name, d); held.set(d, name); };
+  const list = items.filter((it) => it && it.ev && (it.ev.k === "claim" || it.ev.k === "free" || it.ev.k === "join" || it.ev.k === "vote" || it.ev.k === "next")).slice().sort(byTime);
+  const okNext = (ev, base, votedSet) => {
+    const { n, x } = ev;
+    if (x.some((v) => !base.includes(v) || votedSet.has(v))) return false;
+    if (x.length && !rules.REMOVE_BETWEEN_ROUNDS) return false;
+    const keep = base.filter((v) => !x.includes(v));
+    if (n.length < keep.length || keep.some((v, i) => n[i] !== v)) return false;
+    let pi = 0;
+    for (const nm of n.slice(keep.length)) {
+      if (base.includes(nm)) return false;
+      while (pi < pending.length && pending[pi].a !== nm) pi++;
+      if (pi >= pending.length) return false;
+      pi++;
+    }
+    return n.length >= 3 && n.length <= MAX && new Set(n).size === n.length && (ev.ag === 0 || ev.ag === 1);
+  };
+  for (const { ev } of list) {
+    if (ev.k === "claim" || ev.k === "free") {
+      if (ev.k === "free") {
+        const pi = pending.findIndex((p) => p.a === ev.a && p.d === ev.d);
+        if (pi >= 0) { pending.splice(pi, 1); dropOwner(ev.a); }
+        else if (R.includes(ev.a) && owner.get(ev.a) === ev.d) dropOwner(ev.a);
+        continue;
+      }
+      if (!R.includes(ev.a)) continue;
+      const cur = owner.get(ev.a);
+      if (cur === ev.d) continue;
+      if (cur !== undefined && ev.f !== 1) continue;
+      if (cur !== undefined) held.delete(cur);
+      const prev = held.get(ev.d);
+      if (prev !== undefined) { owner.delete(prev); pending = pending.filter((p) => p.a !== prev); }
+      own(ev.a, ev.d);
+    } else if (ev.k === "join") {
+      const old = pending.find((p) => p.d === ev.d);
+      if (old && old.a === ev.a) continue; // 같은 폰의 같은 요청을 다시 받음: 그대로
+      const others = pending.filter((p) => p !== old);
+      const heldName = held.get(ev.d);
+      if (R.includes(ev.a) || others.some((p) => p.a === ev.a)) rejected.set(ev.d, { why: "dup", a: ev.a });
+      else if (R.length + others.length >= MAX) rejected.set(ev.d, { why: "full", a: ev.a });
+      else if (bytesOf(R.concat(others.map((p) => p.a), ev.a).join("")) > NAMES_BYTES_V4) rejected.set(ev.d, { why: "bytes", a: ev.a });
+      else if (heldName !== undefined && R.includes(heldName)) rejected.set(ev.d, { why: "member", a: ev.a });
+      else {
+        if (old) dropOwner(old.a);
+        dropOwner(ev.a);
+        pending = [...others, { a: ev.a, d: ev.d }];
+        own(ev.a, ev.d);
+        rejected.delete(ev.d);
+      }
+    } else if (ev.k === "vote") {
+      if (ev.r === k && R.includes(ev.a)) voted.add(ev.a);
+    } else if (ev.k === "next") {
+      let base = R, votedSet = voted, jump = false;
+      if (ev.r > k + 1 && ev.b && ev.b.length >= 3 && ev.b.length <= MAX) { base = ev.b; votedSet = new Set(); jump = true; }
+      else if (ev.r !== k + 1) continue;
+      if (!okNext(ev, base, votedSet)) continue;
+      const keep = base.filter((v) => !ev.x.includes(v)), add = ev.n.slice(keep.length);
+      if (jump) rosters[ev.r - 1] = base.slice(); // 그 판의 스파이 옵션은 모른다 (추측하지 않는다: ags[r-1] 은 비워 둔다)
+      for (const nm of ev.x) dropOwner(nm);
+      pending = pending.filter((p) => !add.includes(p.a) && !base.includes(p.a));
+      R = ev.n.slice(); k = ev.r; rosters[k] = R.slice(); ags[k] = ev.ag; voted = new Set();
+      for (const nm of [...owner.keys()]) if (!R.includes(nm) && !pending.some((p) => p.a === nm)) dropOwner(nm);
+    }
+  }
+  return {
+    k, rosters, ags, pending: pending.map((p) => p.a), pendingDev: Object.fromEntries(pending.map((p) => [p.a, p.d])),
+    owners: Object.fromEntries(owner), rejected: Object.fromEntries(rejected), votedNow: [...voted],
+  };
+}
+
+/**
+ * SUS4 투표·지목 (S22 4.3·4.7절). g.names 는 이 판의 명단. 지목은 고정하지 않는다: 받은 항목의 집합만의 함수다 (opts.settled 만 로컬 시계).
+ * L=1(6명 이하)은 reduce 와 같은 규칙. L=2 는 표를 많이 받은 상위 2명(경계 동점은 모두)을 (a) 전원 투표 (b) 마감 정착 뒤 (c) 확정 잠금 중 먼저 오는 때 지목한다.
+ * 확정 잠금: 남은 표를 전부 한 사람에게 몰아도 상위 2명 집합이 못 바뀔 때 (c₂ > c₃ + 남은 표).
+ */
+function reduce4(g, items, opts = {}) {
+  const names = g.names, N = names.length, has = new Set(names), L = liarCount(g);
+  const list = items.filter((it) => it && it.ev && it.ev.r === g.round && (it.ev.k === "vote" || it.ev.k === "done" || it.ev.k === "close")).slice().sort(byTime);
+  const first = new Map(), dones = new Set(), rights = {}, closes = [];
+  for (const { ev, time } of list) {
+    if (ev.k === "vote") { if (has.has(ev.a) && has.has(ev.b) && ev.a !== ev.b && !first.has(ev.a)) first.set(ev.a, { time, b: ev.b }); }
+    else if (ev.k === "done") {
+      if (!has.has(ev.a)) continue;
+      dones.add(ev.a);
+      if ((ev.o === 0 || ev.o === 1) && !(ev.a in rights)) rights[ev.a] = ev.o === 1;
+    } else if (ev.k === "close") closes.push(time);
+  }
+  const upTo = (cut) => [...first.entries()].filter(([, v]) => v.time <= cut);
+  let close = null;
+  for (const t of closes) { const c = upTo(t).length; if (c > 0 && c * 2 >= N) { close = { time: t }; break; } }
+  const votes = new Map((close ? upTo(close.time) : [...first.entries()]).map(([a, v]) => [a, v.b]));
+  const tally = {};
+  for (const t of votes.values()) tally[t] = (tally[t] || 0) + 1;
+  const ranked = names.filter((n) => tally[n] > 0).sort((a, b) => tally[b] - tally[a]);
+  const cut = ranked.length >= L ? tally[ranked[L - 1]] : 1;
+  const top = names.filter((n) => tally[n] > 0 && tally[n] >= cut);
+  const max = ranked.length ? tally[ranked[0]] : 0;
+  const rest = N - votes.size;
+  let pointed = [], by = "";
+  if (L === 1 && top.length === 1 && max * 2 > N) { pointed = top; by = "majority"; }
+  else if (votes.size === N && top.length) { pointed = top; by = "all"; }
+  else if (close && opts.settled) { pointed = top.slice(); by = "close"; }
+  else if (L === 2 && ranked.length >= 2 && tally[ranked[1]] > (ranked.length > 2 ? tally[ranked[2]] : 0) + rest) { pointed = top; by = "lock"; }
+  const none = pointed.length === 0;
+  return {
+    N, L, count: votes.size, voted: names.filter((n) => votes.has(n)), missing: names.filter((n) => !votes.has(n)), tally, pointed, by,
+    closed: !!close, closePending: none && !!close,
+    canClose: none && !close && votes.size > 0 && votes.size * 2 >= N,
+    closeTargets: top.slice(),
+    dones: names.filter((n) => dones.has(n)),
+    doneAll: !none && pointed.every((n) => dones.has(n)),
+    rights,
+  };
+}
 
 /**
  * 한 폰의 방 상태. 이벤트를 모으고, 지목은 한 번 나오면 판마다 고정하고, 마감은 SETTLE_MS 뒤에 반영한다.
@@ -1280,6 +1548,9 @@ const pointedText = (res) => `${res.pointed.join(", ")}님이 지목됐어요 (�
 function makeRoom({ game, now = Date.now, setTimer = setTimeout, clearTimer = clearTimeout, onChange = () => {} }) {
   const items = new Map();
   const per = new Map(); // 판 번호 -> {latch, settleAt}
+  const v4 = () => (g.bank ?? 1) >= 4;
+  const founders0 = (game.founders || game.names).slice(), ag0 = game.opt0 ?? game.opt ?? 0; // SUS4: 링크의 창립 명단·옵션 (방의 시작점)
+  const nextAt = new Map(); // 판 번호 -> 그 판의 next 를 처음 받은 시각 (카드 정착 대기용)
   let g = game, timer = null, last = "";
   const st = () => {
     const r = g.round;
@@ -1289,10 +1560,18 @@ function makeRoom({ game, now = Date.now, setTimer = setTimeout, clearTimer = cl
   const eval_ = (mode = "notify") => { // notify: 바뀌었으면 알림 / sync: 알림 없이 기준만 갱신 / peek: 계산만
     const s = st();
     const all = [...items.values()];
-    // owners(이름 주인)·maxRound(가장 큰 판 번호)도 결과에 넣는다: 바뀌면 onChange 가 불린다
-    const res = { ...reduce(g, all, { settled: s.settleAt > 0 && now() >= s.settleAt, prev: s.latch }), owners: claimsOf(g, all), maxRound: maxRoundOf(all) };
+    const settled = s.settleAt > 0 && now() >= s.settleAt;
+    let res;
+    if (v4()) { // SUS4: 명단은 이벤트로 정해지고, 지목은 고정하지 않는다 (받은 항목의 집합 = 결과)
+      const room = roomOf(founders0, ag0, all);
+      const names = room.rosters[g.round] || g.names, opt = room.ags[g.round] ?? g.opt ?? 0;
+      res = { ...reduce4({ ...g, names, opt }, all, { settled }), ...room, roster: names, opt, maxRound: Math.max(maxRoundOf(all), room.k), nextWait: nextAt.has(g.round) && now() < nextAt.get(g.round) + RULES4.NEXT_SETTLE_MS };
+    } else {
+      // owners(이름 주인)·maxRound(가장 큰 판 번호)도 결과에 넣는다: 바뀌면 onChange 가 불린다
+      res = { ...reduce(g, all, { settled, prev: s.latch }), owners: claimsOf(g, all), maxRound: maxRoundOf(all) };
+    }
     if (res.closed && !s.settleAt) { s.settleAt = now() + SETTLE_MS; arm(); } // 유효한 마감을 처음 본 순간부터 센다 (같은 초 표가 늦게 닿는 것을 기다림)
-    if (res.pointed.length && !s.latch.length) s.latch = res.pointed.slice();
+    if (!v4() && res.pointed.length && !s.latch.length) s.latch = res.pointed.slice();
     const key = JSON.stringify(res);
     if (mode === "peek") return res;
     if (key !== last) { last = key; if (mode === "notify") onChange(res); }
@@ -1301,17 +1580,20 @@ function makeRoom({ game, now = Date.now, setTimer = setTimeout, clearTimer = cl
   const arm = () => {
     const s = st();
     if (timer) { clearTimer(timer); timer = null; }
-    if (s.settleAt > 0 && !s.latch.length) {
-      const wait = s.settleAt - now();
-      if (wait > 0) timer = setTimer(() => { timer = null; eval_(); }, wait + 1);
-    }
+    let at = 0;
+    if (s.settleAt > 0 && !s.latch.length && s.settleAt > now()) at = s.settleAt;
+    if (v4() && nextAt.has(g.round)) { const t = nextAt.get(g.round) + RULES4.NEXT_SETTLE_MS; if (t > now() && (!at || t < at)) at = t; }
+    if (at) timer = setTimer(() => { timer = null; eval_(); }, at - now() + 1);
   };
   return {
     /** item: {id, time, ev}. 같은 id 는 한 번만 */
     add(item) {
       if (!item || !item.ev || items.has(item.id)) return;
       items.set(item.id, item);
+      const nx = item.ev.k === "next" && !nextAt.has(item.ev.r);
+      if (nx) nextAt.set(item.ev.r, now());
       eval_();
+      if (nx) arm();
     },
     /** 판이 바뀌었다 (같은 주제 안). 모든 판의 이벤트를 그대로 둔다 */
     setGame(next) { if (next.round !== g.round) last = ""; g = next; const r = eval_("sync"); arm(); return r; },
@@ -1463,8 +1745,12 @@ const SHARE_BASE = "";
 const REVEAL_MS = 5000;
 /** 실시간: 이름을 고른 뒤 다른 폰과 겹치지 않는지 확인을 기다리는 최대 시간 (그동안 카드가 잠긴다). 넘으면 예전처럼 양심에 맡긴다 */
 const CLAIM_WAIT_MS = 3000;
+/** SUS4 실시간: 폰을 열면 중계 기록을 받아 명단을 맞출 때까지 이름 고르기·카드를 잠근다 (새 항목이 이만큼 안 올 때까지, 최대 CONFIRM_MAX_MS) */
+const CONFIRM_QUIET_MS = 1500, CONFIRM_MAX_MS = 3000;
+/** 다음 판 시작을 눌렀는데 중계에서 받아들여졌다는 소식이 이 안에 안 오면 안내한다 */
+const START_WAIT_MS = 4000;
 const app = document.getElementById("app");
-const S = { view: "home", err: "", game: null, token: "", me: "", draft: null, pasteVal: "", pick: "", askRename: false, askResult: false, askDup: false, reveal: false, askGuess: false, askClose: false, fold: {} };
+const S = { gone: "", joinName: "", rm: null, rmKey: 0, agNext: null, nextErr: "", mismatch: 0, fixed: "", view: "home", err: "", game: null, token: "", me: "", draft: null, pasteVal: "", pick: "", askRename: false, askResult: false, askDup: false, askMis: false, reveal: false, askGuess: false, askClose: false, fold: {} };
 let revealTimer = 0, toastTimer = 0;
 
 /** 초대 링크의 앞부분. 게시 주소를 모르고(SHARE_BASE 없음) 출처도 없는 iframe 이면 "" (링크를 못 만든다) */
@@ -1512,7 +1798,7 @@ const store = {
 };
 function go(view) {
   clearTimeout(revealTimer);
-  Object.assign(S, { view, err: "", pick: "", askRename: false, askResult: false, askDup: false, reveal: false, askGuess: false, askClose: false, fold: {} });
+  Object.assign(S, { view, err: "", pick: "", askRename: false, askResult: false, askDup: false, askMis: false, reveal: false, askGuess: false, askClose: false, fold: {} });
   render();
   window.scrollTo(0, 0);
   liveSync();
@@ -1599,15 +1885,15 @@ function toast(text) {
 // ---------- 실시간 (RELAY 가 있을 때만 쓰인다) ----------
 // pop: 승패 창이 떠 있다, popKey: 승패 창을 띄운 판, claimAt: 이름 확인을 기다리기 시작한 시각
 // taking: 방금 가져오기를 누른 게임·이름 (가져오기가 중계에 닿기 전에는 옛 주인이 보이므로 그동안은 밀려나지 않는다)
-const LV = { room: null, relay: null, topic: "", res: null, moved: "", pending: [], resent: "", shown: false, pop: false, popKey: "", claimAt: 0, claimTimer: 0, taking: "" };
-const LIVE_VIEWS = ["j1", "j2", "j3", "j5", "j6"]; // 이 화면들이 보이는 동안만 구독한다 (이름 고르기 + 한 판 안에서 이어 쓰는 화면들)
+const LV = { room: null, relay: null, topic: "", res: null, moved: "", pending: [], resent: "", shown: false, pop: false, popKey: "", claimAt: 0, claimTimer: 0, taking: "", confirmAt: 0, lastItem: 0, confTimer: 0, starting: 0, startTimer: 0, fromStore: false, pt: {}, win: {}, localNext: null, joinResent: "", confirmWarn: false };
+const LIVE_VIEWS = ["j1", "j2", "j3", "j5", "j6", "j7", "j8"]; // 이 화면들이 보이는 동안만 구독한다 (이름 고르기 + 한 판 안에서 이어 쓰는 화면들)
 function liveSync() {
   if (!RELAY) return;
   const g = S.game;
   // 이름 고르기(j1)는 이름 없이도 구독한다: 다른 폰이 이미 고른 이름을 보여 주려고
-  const want = !!g && (!!S.me || S.view === "j1") && LIVE_VIEWS.includes(S.view) && document.visibilityState !== "hidden";
+  const want = !!g && (!!S.me || S.view === "j1" || S.view === "j7" || S.view === "j8") && (LIVE_VIEWS.includes(S.view) || (S.view === "j4" && isV4(g))) && document.visibilityState !== "hidden";
   if (!want) { if (LV.relay) LV.relay.stop(); return; }
-  if (!LV.relay) LV.relay = createRelay({ base: RELAY, onItem: (it) => { if (LV.room) LV.room.add(it); }, onState: liveState });
+  if (!LV.relay) LV.relay = createRelay({ base: RELAY, onItem: (it) => { LV.lastItem = Date.now(); if (LV.room) LV.room.add(it); }, onState: liveState });
   const topic = topicFor(g); // 판이 바뀔 때마다 다시 계산한다 (시드가 바뀌면 주제도 바뀐다)
   if (!LV.room || LV.topic !== topic) {
     if (LV.room) LV.room.dispose();
@@ -1619,8 +1905,9 @@ function liveSync() {
 }
 function liveState(st) {
   if (st === "live" && LV.pending.length) LV.pending.splice(0).forEach((ev) => livePublish(ev));
+  if (st === "live") LV.confirmWarn = false; // 연결됐다: 못 받았다는 경고는 거짓이 된다 (끊겨도 다시 뜨지 않게)
   if (st === "live") setTimeout(liveResend, 1500); // 놓친 이 폰의 이름·표·도전 완료를 한 번만 다시 올린다
-  if (["j1", "j2", "j3", "j5"].includes(S.view)) render();
+  if (["j1", "j2", "j3", "j5", "j8"].includes(S.view)) render();
 }
 let retryTimer = 0, retryN = 0;
 function livePublish(ev) {
@@ -1643,7 +1930,15 @@ function liveRetry() {
   }, PUBLISH_RETRY_MS[Math.min(retryN, PUBLISH_RETRY_MS.length - 1)]);
 }
 function liveResend() {
-  if (!RELAY || !LV.res || !S.game || !S.me) return;
+  if (!RELAY || !LV.res || !S.game) return;
+  if (V4() && S.joinName && !S.me) { // 합류 대기 중인데 기록에 내 요청이 없으면 한 번 다시 올린다
+    const jk = gameKey(S.game) + "." + S.joinName;
+    if (LV.joinResent !== jk && !LV.res.pending.includes(S.joinName) && !LV.res.roster.includes(S.joinName)) { LV.joinResent = jk; livePublish(joinEvent(S.game, S.joinName, deviceId())); }
+  }
+  if (V4() && LV.localNext && LV.localNext.key === gameKey(S.game) && LV.res.k < LV.localNext.r && LV.res.k >= LV.localNext.r - 1) { // 끊김 동안 로컬로 시작한 다음 판의 next 를 한 번 다시 올린다
+    const n = LV.localNext; LV.localNext = null; livePublish(nextEvent(n.r, n.n, n.x, n.ag));
+  }
+  if (!S.me) return;
   const key = gameKey(S.game) + "." + S.game.round + "." + S.me;
   if (LV.resent === key) return;
   LV.resent = key;
@@ -1655,10 +1950,12 @@ function liveResend() {
 }
 function liveChanged(res) {
   LV.res = res;
+  if (V4()) { saveRoster(res); if (liveRoom(res)) return; }
   if (liveKick(res)) return;
   if (liveAutoMove(res)) return;
   livePop(res);
-  if (["j1", "j2", "j3", "j5"].includes(S.view) || (S.view === "j6" && gsState() === "done") || LV.pop) render();
+  if (V4()) liveCorrect(res);
+  if (["j1", "j2", "j3", "j5", "j8"].includes(S.view) || (S.view === "j6" && gsState() === "done") || LV.pop) render();
 }
 /** 이 게임에서 이 폰을 가리키는 무작위 번호 (이름 선점용, 게임마다 다르다). 저장소가 막히면 이 페이지가 열려 있는 동안만 같다 */
 function deviceId() {
@@ -1717,6 +2014,7 @@ function resultPop() {
   if (!RELAY || !LV.pop || !S.game || !S.me || LV.popKey !== gameKey(S.game) + "." + S.game.round) return null;
   const o = liveOutcome(S.game, LV.res);
   if (!o) return null;
+  if (V4()) return resultPopV4(o);
   const nx = nextGame(S.game);
   return h("div", { class: "sheet pop", role: "dialog", "aria-modal": "true", "aria-label": outcomeTitle(o) },
     h("div", { class: "sheet-in pop-in " + (o.winner === "spy" ? "spywin" : "townwin") },
@@ -1730,14 +2028,262 @@ function resultPop() {
       h("button", { class: "primary big", onclick: () => { LV.pop = false; enter(nx); } }, `다음 판 시작 (${nx.round}판)`),
       h("button", { class: "ghost", onclick: () => { LV.pop = false; render(); } }, "닫기")));
 }
+// ---------- S22: SUS4 방 (중도 합류·빼기·정착·정정). 모두 RELAY 가드 안에서만 쓰인다 ----------
+const V4 = () => !!S.game && (S.game.bank ?? 1) >= 4;
+const isV4 = (g) => (g.bank ?? 1) >= 4;
+const rsKey = (g) => "sus.rs." + gameKey(g || S.game); // 판 번호별 명단 (최근 3판): 새로 고침·인앱 브라우저로 다시 열어도 명단을 되살린다
+const jnKey = () => "sus.jn." + gameKey(S.game); // 합류 대기 중인 이름 (새로 고침해도 j8 로 돌아온다)
+const fpKey = () => "sus.fp." + gameKey(S.game) + "." + S.game.round; // 카드를 연 순간의 명단·스파이 지문
+const fpOf = (names, ag) => fnv1a(names.join("|") + "|" + (ag ? 1 : 0)).toString(36);
+function readRs(g) { try { const o = JSON.parse(store.get(rsKey(g)) || "{}"); return o && typeof o === "object" ? o : {}; } catch { return {}; } }
+/** 중계에서 알게 된 판별 명단을 저장한다 (이미 있는 판은 새 값으로, 최근 3판만) */
+function saveRoster(res) {
+  if (!res || !res.rosters) return;
+  const o = readRs(), n = { ...o };
+  for (const r of Object.keys(res.rosters)) { const ag = res.ags[r] ?? (o[r] && o[r].ag); n[r] = ag === 0 || ag === 1 ? { n: res.rosters[r], ag } : { n: res.rosters[r] }; } // 스파이 옵션을 모르는 판(보관 만료 복구로 이어 붙인 판)은 추측해 적지 않는다
+  writeRs(n);
+}
+function writeRs(n) {
+  const keep = Object.keys(n).map(Number).sort((a, b) => b - a).slice(0, 3), out = {};
+  for (const r of keep) out[r] = n[r];
+  const json = JSON.stringify(out);
+  if (json !== store.get(rsKey())) store.set(rsKey(), json);
+}
+/** 이 폰이 정한 다음 판 명단을 저장한다 (끊김 중 로컬로 넘어간 판: 새로 고침·다시 열기에도 같은 명단) */
+function rememberRoster(r, names, ag) { writeRs({ ...readRs(), [r]: { n: names.slice(), ag: ag ? 1 : 0 } }); }
+/** SUS4 게임을 열 때: 창립 명단·옵션을 붙이고 저장된 명단이 있으면 그 판의 명단으로 되살린다 */
+function restoreRoster(game, keep) {
+  game = { ...game, founders: game.founders || game.names.slice(), opt0: game.opt0 ?? game.opt ?? 0 };
+  LV.fromStore = false;
+  if (keep) { LV.fromStore = true; return game; } // 넘겨받은 명단이 정확하다 (중계가 정했거나 이 폰이 방금 정했다): 저장된 옛 명단으로 덮어쓰지 않는다
+  const o = readRs(game), rounds = Object.keys(o).map(Number).filter((r) => r <= game.round).sort((a, b) => b - a);
+  if (rounds.length) {
+    const rec = o[rounds[0]];
+    if (rec && Array.isArray(rec.n) && rec.n.length >= MIN_PLAYERS && rec.n.length <= RULES4.MAX_PLAYERS && rec.n.every((x) => typeof x === "string")) {
+      game = { ...game, names: rec.n.slice(), opt: rec.ag === 1 ? 1 : rec.ag === 0 ? 0 : game.opt ?? 0 };
+      LV.fromStore = rounds[0] === game.round;
+    }
+  }
+  return game;
+}
+/** 열자마자: 중계 기록을 다 받기 전에는 이름 고르기·카드를 잠근다. 새 항목이 CONFIRM_QUIET_MS 안 올 때까지(연결된 뒤), 늦어도 CONFIRM_MAX_MS 에 풀린다 */
+function liveConfirming() {
+  if (!RELAY || !V4() || !LV.confirmAt) return false;
+  const now = Date.now(), live = !!LV.relay && LV.relay.isLive();
+  if (now - LV.confirmAt >= CONFIRM_MAX_MS || (live && now - Math.max(LV.lastItem, LV.confirmAt) >= CONFIRM_QUIET_MS)) {
+    if (!live) LV.confirmWarn = true; // 3초가 지나도 중계 기록을 못 받았다: 저장 명단으로 열고 경고 줄을 보인다
+    LV.confirmAt = 0; return false;
+  }
+  clearTimeout(LV.confTimer);
+  LV.confTimer = setTimeout(() => { if (S.view === "j1" || S.view === "j2") render(); }, 250);
+  return true;
+}
+const confirmingView = () => h("div", null, h("div", { class: "row-between" }, h("h2", null, "명단 확인 중"), roundChip()), h("div", { class: "card note", role: "status" }, h("p", { class: "confirm" }, "명단 확인 중…"), h("p", { class: "sub" }, "방에 들어온 사람과 이번 판 명단을 받고 있어요. 잠깐만요.")), homeBtn());
+/** 카드를 열기 전 정착 대기: 그 판의 next 를 받은 직후 NEXT_SETTLE_MS, 그리고 2판 이후에는 중계가 연결될 때까지 (연결 중일 때만, 최대 CLAIM_WAIT_MS. 끊김 상태면 기다리지 않는다) */
+function liveNextWait() {
+  if (!RELAY || !V4() || !LV.res) return false;
+  if (LV.res.nextWait) return true;
+  const connecting = S.game.round > 1 && !!LV.relay && !LV.relay.isLive() && LV.relay.state() !== "off";
+  const left = LV.claimAt + CLAIM_WAIT_MS - Date.now();
+  if (!connecting || left <= 0) return false;
+  clearTimeout(LV.claimTimer);
+  LV.claimTimer = setTimeout(() => { if (S.view === "j2") render(); }, left + 50);
+  return true;
+}
+/** 사전 안내: "7명 · 수상한 사람 2명 · 스파이 모드" + (스파이 모드면) 이번 판에 있을 수도 있다는 말. 있고 없음은 말하지 않는다 */
+const OLD_ROOM_NOTE = "예전 방이에요 · 최대 8명 · 수상한 사람 1명 · 중간 합류 없음. ‘새 판 열기’로 새 방을 열면 12명까지, 7명부터 수상한 사람 2명, 판 사이에 들어오기가 돼요.";
+/** 옛 방(SUS1~3) 안내 한 줄: j1·j2·j3 에만 */
+const oldRoomNote = () => (S.game && !V4() ? h("p", { class: "fine", role: "status" }, OLD_ROOM_NOTE) : null);
+const crewChip = () => {
+  if (!V4()) return null;
+  const on = !!LV.relay && LV.relay.isLive() && LV.relay.state() !== "off";
+  return h("div", null,
+    h("p", { class: "fine", role: "status" }, rulesLine(S.game)),
+    agentMode(S.game) && RULES4.AGENT_ANNOUNCE ? h("p", { class: "fine", role: "status" }, AGENT_MODE_NOTE) : null,
+    RELAY && LV.confirmWarn && !on ? h("p", { class: "fine", role: "alert" }, "방의 명단을 아직 못 받았어요. 저장된 명단으로 열었고, 연결되면 자동으로 맞춰요.") : null);
+};
+/** 정한 판(round)에 맞춰 게임을 다시 만든다 (명단·스파이 옵션은 중계가 정한 것) */
+function goRound(r) {
+  const res = LV.res, names = (res.rosters[r] || S.game.names).slice(), ag = res.ags[r] ?? res.opt ?? 0;
+  LV.pop = false;
+  enter({ ...S.game, round: r, names, opt: ag }, undefined, { quiet: true, keep: !!res.rosters[r] });
+}
+/** 같은 판의 명단이 중계 기록과 다르면 맞춘다 */
+function syncRoster(res) {
+  const r = S.game.round, names = res.rosters && res.rosters[r];
+  if (!names) return false;
+  const ag = res.ags[r];
+  if (names.join("|") === S.game.names.join("|") && (ag === undefined || (S.game.opt ?? 0) === ag)) return false;
+  S.game = { ...S.game, names: names.slice(), opt: ag ?? S.game.opt ?? 0 };
+  if (LV.room) LV.room.setGame(S.game);
+  return true;
+}
+/** SUS4 이벤트 처리. 화면을 옮겼으면 true */
+function liveRoom(res) {
+  if (LV.starting && res.k >= LV.starting) { const to = LV.starting; LV.starting = 0; clearTimeout(LV.startTimer); goRound(to); return true; }
+  if (!S.me && !S.joinName && ["j1", "j7"].includes(S.view) && res.k > S.game.round) { goRound(res.k); return true; } // 이름이 없는 폰은 최신 판으로 데려간다
+  if (S.joinName && !S.me && res.k > S.game.round) { // 합류 대기 중인 폰: 다음 판이 시작됐다
+    const pn = S.joinName, ros = res.rosters[res.k] || [];
+    if (ros.includes(pn) && res.owners[pn] === deviceId()) { store.set(jnKey(), ""); store.set(lockKey(), pn); store.set(ckKey(), String(res.k)); S.joinName = ""; }
+    goRound(res.k); return true;
+  }
+  const changed = syncRoster(res);
+  const dev = deviceId();
+  if (S.joinName && !S.me) {
+    const pn = S.joinName;
+    if (S.game.names.includes(pn) && res.owners[pn] === dev) { // 다음 판이 시작되어 명단에 들어왔다
+      S.joinName = ""; store.set(jnKey(), ""); store.set(lockKey(), pn); store.set(ckKey(), String(S.game.round)); S.me = pn;
+      go("j2"); return true;
+    }
+    const rj = res.rejected && res.rejected[dev]; // 이 폰의 마지막 거절된 join: 지금 기다리는 이름의 것이고 이 폰이 대기자가 아닐 때만 알린다
+    if (rj && rj.a === pn && res.pendingDev[pn] !== dev && res.owners[pn] !== dev) {
+      const why = rj.why;
+      S.joinName = ""; store.set(jnKey(), "");
+      go(why === "full" ? "j1" : "j7");
+      S.err = why === "full" ? "방이 가득 찼어요 (12명)." : why === "bytes" ? "이름이 길어 더 못 들어와요. 더 짧은 이름으로 들어와요." : why === "member" ? "이 폰은 이미 이 방에서 이름을 골랐어요." : "이미 있는 이름이에요. 목록에서 내 이름을 고르거나 다른 이름으로 들어와요.";
+      render(); return true;
+    }
+  }
+  if (S.me && res.k >= S.game.round && !S.game.names.includes(S.me)) { // 방에서 빠졌다 (판 사이에 누가 뺐다)
+    S.gone = S.me; S.me = ""; go("j1"); return true;
+  }
+  if (S.me && S.game.names.includes(S.me)) { // 카드를 연 뒤 명단·스파이 옵션이 다르게 정해지면 그 판은 무효 안내
+    const fp = store.get(fpKey()), r = S.game.round;
+    if (fp && res.rosters[r] && fp !== fpOf(res.rosters[r], res.ags[r] ?? S.game.opt ?? 0) && S.mismatch !== r) { S.mismatch = r; if (["j2", "j3", "j5"].includes(S.view)) toast("명단이 엇갈렸어요"); }
+  }
+  if (changed && ["j1", "j2", "j3", "j5", "j8"].includes(S.view)) render();
+  return false;
+}
+/** 이미 보인 지목이 바뀌면 알리고, 그 판의 도전 화면·승패 창을 바로잡는다 (SUS4: 지목을 고정하지 않으므로) */
+/** 결과(승패 창)를 이미 본 폰이 늦게 도착한 표로 새로 지목되면 (RULES4.LATE_POINTED_RULE, 기본 "wrong"): 오답으로 자동 도전 완료해서 판이 멈추지 않게 한다. 모든 폰이 같은 항목 집합을 받으므로 결과는 같은 쪽으로 수렴한다 */
+function liveLatePointed(res) {
+  if (!S.me || !res.pointed.includes(S.me) || gsState() !== "seen" || res.dones.includes(S.me)) return;
+  store.set(gtKey(), ""); store.set(gsKey(), "done");
+  livePublish(doneEvent(S.game, S.me, false));
+}
+function liveCorrect(res) {
+  liveLatePointed(res);
+  const key = gameKey(S.game) + "." + S.game.round, cur = res.pointed.join("|"), prev = LV.pt[key];
+  if (cur) LV.pt[key] = cur;
+  if (prev && cur !== prev) {
+    LV.pt[key] = cur; S.fixed = key;
+    toast("지목이 바뀌었어요 · 늦게 도착한 표를 반영했어요");
+    if (S.view === "j6" && gsState() === "open" && !res.pointed.includes(S.me)) { store.set(gsKey(), liveOutcome(S.game, res) ? "seen" : ""); go("j3"); toast("지목이 바뀌어 이번 도전은 쓰이지 않아요"); return; }
+    if (LV.pop && !liveOutcome(S.game, res)) { LV.pop = false; LV.popKey = ""; }
+  }
+  const o = liveOutcome(S.game, res);
+  if (o) { const w = o.winner + "|" + o.pointed.join(","); if (LV.win[key] && LV.win[key] !== w) S.fixed = key; LV.win[key] = w; }
+}
+const fixedNote = () => (RELAY && V4() && S.fixed === gameKey(S.game) + "." + S.game.round ? h("p", { class: "fine", role: "status" }, "지목이 바뀌었어요 · 늦게 도착한 표를 반영했어요 (결과가 정정될 수 있어요)") : null);
+/** 카드를 연 뒤 명단이 엇갈린 판: 무효 안내 */
+const mismatchCard = () => (RELAY && V4() && S.mismatch === S.game.round ? h("div", { class: "card note", role: "alert" }, h("p", { class: "confirm" }, "명단이 엇갈렸어요 · 이 판은 무효, 다음 판으로"), h("p", { class: "sub" }, "이 폰이 카드를 열 때 본 명단과 지금 중계가 정한 명단이 다르게 정해졌어요. 이 판은 버리고 다음 판으로 가요."), dupCard("mis")) : null);
+/** 합류 대기자·초대: 무대(j3)와 승패 창에 보인다 */
+function pendingLine() {
+  if (!RELAY || !V4() || !LV.res || !LV.res.pending || !LV.res.pending.length) return null;
+  return h("p", { class: "fine", role: "status" }, `다음 판부터 합류 대기: ${LV.res.pending.join(", ")}`);
+}
+const inviteMore = () => (RELAY && V4() ? fold("invite", "fold", "새 사람 초대하기 (같은 방 링크)", false, noLinkNote(), shareBlock(howTo(inviteText(S.game, linkFor(S.game), true)), "초대 글 복사하기")) : null);
+/** 다음 판 명단 계산: 빼기 체크(drop)와 대기자(최대 12명까지) */
+function nextPlan(res) {
+  const roster = res.roster, voted = res.votedNow || [];
+  if (!S.rm || S.rmKey !== S.game.round) { S.rmKey = S.game.round; S.rm = new Set(RULES4.REMOVE_BETWEEN_ROUNDS ? roster.filter((n) => n !== S.me && !res.owners[n] && !voted.includes(n)) : []); S.agNext = null; S.rmTouched = new Set(); }
+  for (const n of [...S.rm]) if (res.owners[n] && !(S.rmTouched && S.rmTouched.has(n))) S.rm.delete(n); // 기본 체크는 나중에 그 이름을 고른 사람이 생기면 풀린다 (직접 누른 칩은 그대로)
+  const gone = (n) => S.rm.has(n) && !voted.includes(n); // 표를 올린 사람은 못 뺀다 (표가 늦게 닿아도 x 에 남지 않게)
+  const keep = roster.filter((n) => !gone(n)), add = res.pending.slice(0, Math.max(0, RULES4.MAX_PLAYERS - keep.length));
+  const names = keep.concat(add), ag = S.agNext === null ? (res.opt === 1 ? 1 : 0) : S.agNext;
+  return { roster, voted, keep, add, names, ag, x: roster.filter(gone), left: res.pending.slice(add.length) };
+}
+/** 승패 창의 "다음 판" 영역 (SUS4): 명단·빼기 칩·스파이 토글·대기자 */
+function nextPanel(res) {
+  if (res.k > S.game.round) return h("div", { class: "card note", role: "status" }, h("h3", null, `다음 판 명단 · ${rulesLine({ bank: 4, names: res.rosters[res.k], opt: res.ags[res.k] })}`), h("p", { class: "sub" }, "다른 폰이 다음 판을 이미 시작했어요. 아래 버튼으로 따라가요."));
+  const p = nextPlan(res), g = S.game, nxg = { bank: 4, names: p.names, opt: p.ag };
+  const L0 = liarCount({ bank: 4, names: res.roster }), L1 = liarCount(nxg);
+  const chips = RULES4.REMOVE_BETWEEN_ROUNDS ? p.roster.filter((n) => n !== S.me && !p.voted.includes(n)) : [];
+  return h("div", { class: "card note" },
+    h("h3", null, `다음 판 명단 · ${rulesLine(nxg)}`),
+    L1 !== L0 ? h("p", { class: "fine", role: "status" }, `${p.names.length}명이 되어 수상한 사람이 ${L1}명이에요.`) : null,
+    chips.length ? h("p", { class: "sub" }, "이 판에 표를 안 올린 사람이에요. 체크한 사람은 다음 판에서 빠져요.") : null,
+    chips.length ? h("div", { class: "chips" }, chips.map((n) => {
+      const on = S.rm.has(n), lock = !on && p.names.length - 1 < MIN_PLAYERS;
+      return h("button", { class: "pill" + (on ? " on" : ""), "aria-pressed": String(on), disabled: lock, title: lock ? "3명 이상이어야 해요" : "", onclick: () => { if (lock) return; (S.rmTouched = S.rmTouched || new Set()).add(n); if (on) S.rm.delete(n); else S.rm.add(n); render(); } }, `${n}${res.owners[n] ? "" : " (안 왔어요)"}${on ? " · 빼기" : ""}`);
+    })) : null,
+    p.names.length <= MIN_PLAYERS && chips.length ? h("p", { class: "fine" }, "3명 이상이어야 해요.") : null,
+    p.names.length >= RULES4.AGENT_MIN
+      ? h("div", { class: "chips" }, h("button", { class: "pill" + (p.ag ? " on" : ""), "aria-pressed": String(!!p.ag), onclick: () => { S.agNext = p.ag ? 0 : 1; render(); } }, p.ag ? "+ 스파이 · 켜짐" : "+ 스파이 · 꺼짐"))
+      : h("p", { class: "fine" }, p.ag ? `${p.names.length}명이라 스파이가 빠져요. 스파이는 ${RULES4.AGENT_MIN}명 이상일 때만 넣을 수 있어요.` : `스파이는 ${RULES4.AGENT_MIN}명 이상일 때만 넣을 수 있어요.`),
+    p.add.length ? h("p", { class: "fine", role: "status" }, `다음 판부터: ${p.add.join(", ")}`) : null,
+    p.left.length ? h("p", { class: "fine", role: "status" }, `방이 가득 차서 다음에 기다려요: ${p.left.join(", ")}`) : null,
+    h("p", { class: "fine" }, "대기자는 그 사람의 화면이 열려 있을 때만 믿어요. 오타로 들어온 이름은 대기 취소로 지울 수 있어요."),
+    S.nextErr ? h("div", { class: "msg err", role: "alert" }, S.nextErr) : null,
+    inviteMore());
+}
+/** 다음 판 시작을 누른다 (SUS4): next 를 올리고, 중계가 받아들이면(k 가 r 이 됨) 그 판으로 간다 */
+function startNextRound(plan) {
+  const g = S.game, res = LV.res, r = g.round + 1;
+  S.nextErr = "";
+  if (g.round >= 99) { LV.pop = false; enter(nextGame(g)); return; }
+  if (res.k >= r) { goRound(r); return; } // 다른 폰이 이미 시작했다: 따라간다
+  const p = plan || nextPlan(res);
+  if (p.names.length < MIN_PLAYERS) { S.nextErr = "3명 이상이어야 해요."; render(); return; }
+  const known = res.k >= g.round || LV.fromStore || g.round === 1;
+  if (!known) { S.nextErr = "이 폰은 이 방의 명단을 몰라요. 명단을 아는 폰이 다음 판을 눌러 주세요. 안 되면 새 판 열기로 새 방을 열어요."; render(); return; }
+  const ev = nextEvent(r, p.names, p.x, p.ag, res.k < g.round ? res.roster : undefined);
+  const relayOff = !LV.relay || LV.relay.state() === "off";
+  if (relayOff) { // 끊김: 이 폰의 명단으로 먼저 가고, 연결되면 next 를 한 번 올린다
+    LV.localNext = { r, n: p.names, x: p.x, ag: p.ag, key: gameKey(g) };
+    rememberRoster(r, p.names, p.ag); // 이 폰이 정한 명단을 저장하고, enter 가 저장된 이전 판 명단으로 덮어쓰지 않게 한다
+    LV.pop = false; enter({ ...g, round: r, names: p.names, opt: p.ag }, undefined, { quiet: true, keep: true }); return;
+  }
+  LV.starting = r;
+  clearTimeout(LV.startTimer);
+  LV.startTimer = setTimeout(() => { if (LV.starting === r) { LV.starting = 0; S.nextErr = "다음 판 시작이 안 됐어요. 명단을 새로 받아 다시 눌러 주세요."; render(); } }, START_WAIT_MS);
+  livePublish(ev);
+  render();
+}
+/** 이 판을 건너뛰고 다음 판으로 (이름 겹침·명단 엇갈림·결과 공개 뒤): SUS4 실시간 방에서는 명단은 그대로(대기자만 더해서) next 를 올려 모두가 같은 길로 간다. 그 밖에는 예전처럼 바로 이동 */
+function advanceRoom() {
+  const g = S.game, res = LV.res;
+  if (!RELAY || !isV4(g) || !res) { enter(nextGame(g)); return; }
+  const roster = res.roster.slice(), add = res.pending.slice(0, Math.max(0, RULES4.MAX_PLAYERS - roster.length));
+  startNextRound({ roster, voted: [], keep: roster, add, names: roster.concat(add), ag: res.opt === 1 ? 1 : 0, x: [], left: [] });
+}
+/** 이 이름으로 들어온다 (SUS4): join 을 올리고 합류 대기(j8)로 간다 */
+function joinAs(name) {
+  S.joinName = name; S.gone = ""; store.set(jnKey(), name); S.err = "";
+  livePublish(joinEvent(S.game, name, deviceId()));
+  go("j8");
+}
+/** SUS4 승패 창: 수상한 사람 여러 명·스파이, 다음 판 명단(빼기·스파이·대기자) */
+function resultPopV4(o) {
+  const g = S.game, d = derive(g), res = LV.res, nxr = g.round + 1;
+  return h("div", { class: "sheet pop", role: "dialog", "aria-modal": "true", "aria-label": outcomeTitle(o) },
+    h("div", { class: "sheet-in pop-in " + (o.winner === "spy" ? "spywin" : "townwin") },
+      h("p", { class: "pop-title" }, outcomeTitle(o)),
+      h("p", { class: "sub" }, outcomeWhy(o)),
+      fixedNote() ? h("p", { class: "fine", role: "status" }, "결과가 정정됐어요.") : null,
+      h("div", { class: "card stamp" },
+        h("p", { class: "sub" }, "수상한 사람은"),
+        h("p", { class: "spyname" }, o.spies.map((n) => `${n}님`).join(", ")),
+        h("p", null, `제시어 · ${o.word}`),
+        o.agentName ? h("p", { class: "sub" }, `스파이는 ${o.agentName}님이었어요.`) : agentMode(g) ? h("p", { class: "sub" }, "이번 판에는 스파이가 없었어요.") : null,
+        o.spies.map((n) => h("p", { class: "sub" }, o.confuse ? `${n}님은 사실 ${withJosa(o.confuseWord, "을/를")} 받았어요.` : `${n}님은 제시어를 몰랐어요.`)),
+        o.caughtNames.length ? o.caughtNames.map((n) => h("p", { class: "sub" }, `${n}님의 도전 → ${res.rights && res.rights[n] === true ? "정답" : "오답"}`)) : null),
+      nextPanel(res),
+      h("button", { class: "primary big", disabled: !!LV.starting, onclick: () => startNextRound() }, LV.starting ? "시작하는 중…" : `다음 판 시작 (${nxr}판 · ${res.k >= nxr && res.rosters[nxr] ? res.rosters[nxr].length : nextPlan(res).names.length}명)`),
+      h("button", { class: "ghost", onclick: () => { LV.pop = false; render(); } }, "닫기")));
+}
 /** 다른 사람들이 이 폰보다 뒤 판에 있으면(그 판의 이벤트가 왔다) 그 판으로 따라가는 카드 */
 function liveCatchUp() {
   if (!RELAY || !LV.res || !S.game || !(LV.res.maxRound > S.game.round)) return null;
-  const to = advanceTo(S.game, LV.res.maxRound);
+  let to;
+  if (V4()) { // SUS4: 중계가 정한 그 판의 명단·옵션으로 따라간다
+    const r = LV.res, mr = r.maxRound, names = (r.rosters[mr] || r.rosters[r.k] || S.game.names).slice();
+    to = { ...S.game, round: mr, names, opt: r.ags[mr] ?? r.ags[r.k] ?? 0 };
+  } else to = advanceTo(S.game, LV.res.maxRound);
   if (to.round <= S.game.round) return null;
   return h("div", { class: "card note", role: "status" },
     h("p", { class: "confirm" }, `다른 사람들은 지금 ${to.round}판이에요`),
-    h("button", { class: "primary", onclick: () => enter(to) }, `${to.round}판으로 가기`));
+    h("button", { class: "primary", onclick: () => enter(to, undefined, V4() ? { quiet: true } : undefined) }, `${to.round}판으로 가기`));
 }
 /** 이름 고르기 화면의 실시간 상태 한 줄 */
 function liveNameNote() {
@@ -1751,7 +2297,7 @@ function liveAutoMove(res) {
   if (!S.me || !res.pointed.includes(S.me) || !["j2", "j3", "j5"].includes(S.view)) return false;
   const gs = gsState();
   if (gs === "seen" || gs === "done") return false;
-  const key = gameKey(S.game) + "." + S.game.round;
+  const key = gameKey(S.game) + "." + S.game.round + (V4() ? "." + res.pointed.join("|") : ""); // SUS4: 지목이 바뀌면 다시 보낼 수 있다
   if (LV.moved === key) return false;
   LV.moved = key;
   store.set(gsKey(), "open");
@@ -1768,6 +2314,7 @@ function liveBar() {
   const out = [liveCatchUp(), on ? h("p", { class: "fine", role: "status" }, "실시간 연결됨 ●") : off ? h("div", { class: "msg err", role: "status" }, voted() ? "실시간이 끊겼어요. 투표 화면에서 투표 줄을 단톡방에 올려 주세요" : "실시간이 끊겼어요. 단톡방에서 투표하고 표를 세어 주세요") : null];
   if (res && res.pointed.length) {
     const gs = gsState(), o = liveOutcome(S.game, res);
+    out.push(fixedNote());
     out.push(h("div", { class: "card note", role: "status" },
       h("p", { class: "confirm" }, pointedText(res)),
       o ? h("p", { class: "sub" }, `지목된 사람이 모두 도전했어요. ${outcomeTitle(o)}`)
@@ -1836,15 +2383,20 @@ function setHash(token) {
   try { history.replaceState(null, "", "#" + toLinkToken(token) + "-e"); } catch { /* 주소 못 바꿔도 동작 */ }
 }
 /** 게임 안으로 들어간다. 이 폰에서 이미 이름을 골랐다면 바로 내 카드 (I2) */
-function enter(game, token) {
+function enter(game, token, opts = {}) {
+  if (isV4(game)) game = restoreRoster(game, opts.keep);
   token = token || encodeGame(game);
   S.game = game; S.token = token;
   const saved = store.get(lockKey());
   S.me = game.names.includes(saved) ? saved : "";
+  S.gone = isV4(game) && saved && !S.me ? saved : ""; // 방에서 빠졌던 폰 (다시 들어가기)
+  S.joinName = isV4(game) && RELAY && !S.me ? store.get(jnKey()) : "";
+  S.mismatch = 0; S.nextErr = "";
   LV.pop = false; LV.claimAt = Date.now(); // 다른 판으로 오면 승패 창은 닫고, 저장된 이름도 실시간이면 다시 확인한다
+  if (isV4(game) && RELAY && !opts.quiet) { LV.confirmAt = Date.now(); LV.lastItem = 0; LV.confirmWarn = false; } else LV.confirmAt = 0; // SUS4: 명단 확인 중 (기록을 받을 때까지 잠금)
   store.set("sus.last", token);
   setHash(token);
-  go(S.me ? "j2" : "j1");
+  go(S.me ? "j2" : S.joinName ? "j8" : "j1");
   // 실시간: 이 판에 처음 들어온 폰이면 이름을 한 번 다시 올린다 (다른 폰이 '지금 N판' 안내를 바로 본다. 주인이 같으면 이름 기록은 그대로).
   // 뒤따라온 폰은 보내지 않는다 (같은 와이파이는 공개 중계의 하루 한도를 같이 쓴다). 막 연 페이지는 기록을 다 받은 뒤 liveResend 가 판단한다
   if (RELAY && S.me && LV.relay && LV.relay.isLive() && LV.res && S.game.round > LV.res.maxRound) livePublish(claimEvent(S.game, S.me, deviceId()));
@@ -1890,22 +2442,26 @@ function heroEl() {
 }
 
 function rulesList(onStage) {
-  return h("ol", { class: "rules" }, (RELAY ? LIVE_RULES : RULES).filter((r) => !onStage || !r.home).map((r) => h("li", null, r.text)));
+  const v4 = V4() && S.game;
+  const base = v4 ? (RELAY ? liveRulesV4(S.game) : [RULES[0], RULES[1], RULES[2], { text: winRuleText(S.game) }]) : RELAY ? LIVE_RULES : RULES;
+  return h("ol", { class: "rules" }, base.filter((r) => !onStage || !r.home).map((r) => h("li", null, r.text)));
 }
 const roundChip = () => h("span", { class: "chip" }, `${S.game.round}판`);
 
 /** 같은 이름을 둘이 골랐을 때: 이 판을 버리고 다음 판으로 (비밀 없는 안내 글) */
-function dupCard() {
-  if (!S.askDup) return h("button", { class: "ghost", onclick: () => { S.askDup = true; render(); } }, "이름이 겹쳤어요");
-  const nx = nextGame(S.game);
+function dupCard(kind) {
+  const mis = kind === "mis", ask = mis ? S.askMis : S.askDup, set = (v) => { if (mis) S.askMis = v; else S.askDup = v; };
+  if (!ask) return h("button", { class: "ghost", onclick: () => { set(true); render(); } }, mis ? "이 판 버리고 다음 판으로" : "이름이 겹쳤어요");
+  const nx = nextGame(S.game), live = !!RELAY && V4();
   return h("div", { class: "card note" },
-    h("h2", null, "이름이 겹쳤어요"),
-    h("p", { class: "sub" }, "같은 이름을 둘 이상 골랐다면 이미 카드가 샌 판이에요. 이 판을 버리고 다음 판으로 가요. 아래 글을 단톡방에 올려 모두 같은 다음 판으로 오게 해요."),
+    h("h2", null, mis ? "이 판은 무효예요" : "이름이 겹쳤어요"),
+    h("p", { class: "sub" }, mis ? "명단이 엇갈려서 카드가 서로 다를 수 있어요. 이 판을 버리고 다음 판으로 가요. 아래 글을 단톡방에 올려 모두 같은 다음 판으로 오게 해요." : "같은 이름을 둘 이상 골랐다면 이미 카드가 샌 판이에요. 이 판을 버리고 다음 판으로 가요. 아래 글을 단톡방에 올려 모두 같은 다음 판으로 오게 해요."),
     noLinkNote(),
-    shareBlock(howTo(dupText(S.game, nx, linkFor(nx))), "판 무효 알리기 복사하기"),
+    shareBlock(howTo((mis ? voidText : dupText)(S.game, nx, linkFor(nx))), "판 무효 알리기 복사하기"),
+    live && S.nextErr ? h("div", { class: "msg err", role: "alert" }, S.nextErr) : null,
     h("div", { class: "row" },
-      h("button", { onclick: () => { S.askDup = false; render(); } }, "취소"),
-      h("button", { class: "primary", onclick: () => enter(nx) }, `${nx.round}판으로`)));
+      h("button", { onclick: () => { set(false); render(); } }, "취소"),
+      h("button", { class: "primary", disabled: live && !!LV.starting, onclick: () => (live ? advanceRoom() : enter(nx)) }, `${nx.round}판으로`)));
 }
 
 // ---------- 화면 ----------
@@ -1929,7 +2485,7 @@ const views = {
       heroEl(),
       h("h1", null, "수상한 단톡방"),
       h("p", { class: "lede" }, "우리 중 딱 한 명만 다른 단어를 받았어요. 힌트를 한 줄씩 말하고 그 사람을 찾아내세요."),
-      h("button", { class: "primary big", onclick: () => { S.draft = { names: ["", "", "", ""], cat: 0, mode: 0 }; go("a1"); } }, "새 판 열기"),
+      h("button", { class: "primary big", onclick: () => { S.draft = { names: ["", "", "", ""], cat: 0, mode: 0, opt: 0 }; go("a1"); } }, "새 판 열기"),
       last.ok ? h("button", { onclick: () => enter(last.game, last.token) }, `이어하기 · ${last.game.names.length}명 ${last.game.round}판`) : null,
       h("div", { class: "card note" },
         h("h2", null, "링크를 받았나요?"),
@@ -1973,7 +2529,8 @@ const views = {
       }
       if (names.some((n) => !n)) { S.err = "빈 이름이 있어요. 채우거나 × 로 지워 주세요."; render(); return; }
       if (new Set(names).size !== names.length) { S.err = "같은 이름이 있어요. 구별되게 적어 주세요."; render(); return; }
-      if (!validGame({ mode: 2, cat: 99, seed: "aaaaaa", round: 99, names, bank: CURRENT_BANK })) { S.err = "이름이 너무 길어요. 한 사람당 6글자 이내로, 사람이 많으면 더 짧게 적어 주세요."; render(); return; }
+      if (!validGame({ mode: 2, cat: 99, seed: "aaaaaa", round: 99, names, bank: CURRENT_BANK, opt: 1 })) { S.err = "이름이 너무 길어요. 한 사람당 6글자 이내로, 사람이 많으면 더 짧게 적어 주세요."; render(); return; }
+      if (names.length < RULES4.AGENT_MIN && d.opt) { d.opt = 0; d.optNote = `스파이는 ${RULES4.AGENT_MIN}명 이상일 때만 넣을 수 있어서 껐어요.`; }
       d.names = names; go("a2");
     };
     return h("div", null,
@@ -1984,9 +2541,10 @@ const views = {
         shareBlock(callText())),
       h("div", { class: "card" },
         h("h3", null, "2. 할 사람 이름"),
-        h("p", { class: "sub" }, `${MIN_PLAYERS}~${MAX_PLAYERS}명, 단톡방에서 쓰는 이름 그대로.`),
+        h("p", { class: "sub" }, `${MIN_PLAYERS}~${RULES4.MAX_PLAYERS}명, 단톡방에서 쓰는 이름 그대로.`),
+        h("p", { class: "fine", role: "status" }, liarHint(d.names.length) + " · " + crewLine(d.names.length, !!d.opt && d.names.length >= RULES4.AGENT_MIN)),
         list,
-        d.names.length < MAX_PLAYERS ? h("button", { class: "ghost", onclick: () => { d.names.push(""); render(); } }, "+ 이름 추가") : null,
+        d.names.length < RULES4.MAX_PLAYERS ? h("button", { class: "ghost", onclick: () => { d.names.push(""); render(); } }, "+ 이름 추가") : null,
         d.names.length <= 3 ? h("p", { class: "fine" }, "4명 이상이 더 재밌어요. (3명도 할 수는 있어요)") : null,
         S.err ? h("div", { class: "msg err", role: "alert" }, S.err) : null,
         h("button", { class: "primary", onclick: next }, "다음")),
@@ -2007,9 +2565,18 @@ const views = {
         h("div", { class: "chips" }, MODES.map(([v, t, tip]) =>
           h("button", { class: "pill" + (d.mode === v ? " on" : ""), "aria-pressed": String(d.mode === v), title: tip, onclick: () => { d.mode = v; render(); } }, t))),
         h("p", { class: "fine" }, MODES[d.mode][2])),
+      h("div", { class: "card note" },
+        h("h3", null, "+ 스파이 (모드에 덧붙이기)"),
+        h("p", { class: "sub" }, "일반·헷갈림·깜짝 어느 모드에든 덧붙일 수 있어요. 켜도 판마다 스파이가 있을 수도 없을 수도 있어요. 스파이는 시민 제시어를 알고 수상한 사람을 도와요 (수상한 사람이 누군지도 알아요). 스파이가 있는 판에서 스파이를 지목하면 시민이 이겨요."),
+        d.names.length >= RULES4.AGENT_MIN
+          ? h("div", { class: "chips" }, h("button", { class: "pill" + (d.opt ? " on" : ""), "aria-pressed": String(!!d.opt), onclick: () => { d.opt = d.opt ? 0 : 1; d.optNote = ""; render(); } }, d.opt ? "+ 스파이 · 켜짐" : "+ 스파이 · 꺼짐"))
+          : h("p", { class: "fine" }, `스파이는 ${RULES4.AGENT_MIN}명 이상일 때만 넣을 수 있어요`),
+        d.optNote ? h("p", { class: "fine", role: "status" }, d.optNote) : null,
+        h("p", { class: "fine", role: "status" }, liarHint(d.names.length) + " · " + crewLine(d.names.length, !!d.opt && d.names.length >= RULES4.AGENT_MIN))),
       h("button", { class: "primary", onclick: () => {
         let g = null; // 링크 길이 한도에 걸리는 시드는 건너뛴다
-        for (let i = 0; i < 50 && !g; i++) { const c = { mode: d.mode, cat: d.cat, seed: newSeed(), round: 1, names: d.names, bank: CURRENT_BANK }; if (validGame(c)) g = c; }
+        const agOk = d.opt === 1 && d.names.length >= RULES4.AGENT_MIN ? 1 : 0;
+        for (let i = 0; i < 50 && !g; i++) { const c = { mode: d.mode, cat: d.cat, seed: newSeed(), round: 1, names: d.names, bank: CURRENT_BANK, opt: agOk }; if (validGame(c)) g = c; }
         if (!g) { go("a1"); S.err = "이름이 너무 길어서 링크를 만들 수 없어요. 조금 줄여 주세요."; render(); return; }
         S.game = g; S.token = ""; go("a3");
       } }, "링크 만들기"),
@@ -2020,7 +2587,7 @@ const views = {
     const g = S.game;
     return h("div", null,
       h("h2", null, "단톡방에 올리세요"),
-      h("p", { class: "sub" }, `${g.names.join(", ")} · ${g.names.length}명`),
+      h("p", { class: "sub" }, `${g.names.join(", ")} · ${isV4(g) ? rulesLine(g) : g.names.length + "명"}`),
       noLinkNote(),
       shareBlock(howTo(inviteText(g, linkFor(g), !!RELAY))),
       h("p", { class: "sub" }, "올렸으면 나도 들어가서 내 카드를 확인해요."),
@@ -2029,6 +2596,7 @@ const views = {
   },
 
   j1() {
+    if (liveConfirming()) return confirmingView();
     const g = S.game;
     const pick = S.pick;
     // 실시간: 다른 폰이 이미 고른 이름은 "다른 폰" 표시. 누르면 바로 들어가지 않고 가져오기 확인을 거친다
@@ -2037,8 +2605,15 @@ const views = {
     return h("div", null,
       h("div", { class: "row-between" }, h("h2", null, "나는 누구?"), roundChip()),
       liveCatchUp(),
+      crewChip(),
+      oldRoomNote(),
       renameBadge(),
       S.err ? h("div", { class: "msg err", role: "alert" }, S.err) : null,
+      RELAY && V4() && S.gone && !g.names.includes(S.gone)
+        ? h("div", { class: "card note", role: "status" }, h("p", { class: "confirm" }, "방에서 빠져 있어요. 다시 들어갈까요?"),
+            h("p", { class: "sub" }, "다시 들어가면 다음 판부터 함께해요. 이름이나 폰이 바뀌었다면 아래 ‘새로 들어가기’를 눌러요."),
+            h("button", { class: "primary", onclick: () => joinAs(S.gone) }, `${S.gone}(으)로 다시 들어가기`))
+        : null,
       h("p", { class: "sub" }, "내 이름만 눌러요. 남의 카드를 보면 반칙!"),
       h("div", { class: "namegrid" }, g.names.map((n) =>
         h("button", { class: "namecard" + (pick === n ? " on" : "") + (taken(n) ? " taken" : ""), onclick: () => { S.pick = n; render(); } }, n, taken(n) ? h("span", { class: "tag" }, "다른 폰") : null))),
@@ -2057,11 +2632,51 @@ const views = {
                 h("button", { onclick: () => { S.pick = ""; render(); } }, "아니요"),
                 h("button", { class: "primary", onclick: () => pickName(pick) }, "맞아요")))
           : null,
+      RELAY && V4() && g.names.length + ((LV.res && LV.res.pending) || []).length < RULES4.MAX_PLAYERS
+        ? h("button", { class: "ghost", onclick: () => { S.err = ""; go("j7"); } }, "내 이름이 없어요 · 새로 들어가기") : null,
+      RELAY && V4() && g.names.length + ((LV.res && LV.res.pending) || []).length >= RULES4.MAX_PLAYERS ? h("p", { class: "fine" }, "방이 가득 찼어요 (12명).") : null,
       RELAY ? liveNameNote() : h("p", { class: "fine" }, checkinRule(g.round) + " 다른 브라우저로 열면 잠금이 안 걸려요. 양심 게임이에요."),
       homeBtn());
   },
 
+  // 새로 들어가기 (SUS4): 이름을 쓰면 대기자가 되고 다음 판부터 참여한다
+  j7() {
+    const g = S.game, inp = h("input", { type: "text", placeholder: "내 이름", "aria-label": "내 이름", autocomplete: "off", maxlength: 12 });
+    const submit = () => {
+      const name = sanitizeName(inp.value);
+      if (!name) { S.err = "이름을 적어 주세요."; render(); return; }
+      const res = LV.res || {};
+      if ((res.roster || g.names).includes(name) || (res.pending || []).includes(name)) { S.err = "이미 있는 이름이에요. 목록에서 내 이름을 고르세요."; render(); return; }
+      joinAs(name);
+    };
+    inp.addEventListener("keydown", (e) => { if (e.key === "Enter") submit(); });
+    return h("div", null, h("div", { class: "row-between" }, h("h2", null, "새로 들어가기"), roundChip()),
+      h("p", { class: "sub" }, "단톡방에서 쓰는 이름을 적어요 (6글자 이내). 지금 판이 끝나고 다음 판이 시작되면 같이 해요. 이미 목록에 내 이름이 있다면 돌아가서 그 이름을 눌러요."),
+      S.err ? h("div", { class: "msg err", role: "alert" }, S.err) : null,
+      inp,
+      h("button", { class: "primary", onclick: submit }, "들어가기"),
+      h("button", { class: "ghost", onclick: () => { S.err = ""; go("j1"); } }, "이름 목록으로"));
+  },
+
+  // 합류 대기 (SUS4): 카드·제시어·수상한 사람을 계산하지도 그리지도 않는다
+  j8() {
+    const g = S.game, res = LV.res || { roster: g.names, pending: [], k: g.round }, name = S.joinName;
+    const nx = { bank: 4, names: [...res.roster, ...res.pending.filter((n) => !res.roster.includes(n))].slice(0, RULES4.MAX_PLAYERS), opt: (res.opt ?? g.opt) === 1 ? 1 : 0 };
+    return h("div", null, h("div", { class: "row-between" }, h("h2", null, "합류 대기"), roundChip()),
+      h("div", { class: "card note", role: "status" },
+        h("p", { class: "confirm" }, `${name}님, 들어올 준비가 됐어요`),
+        h("p", { class: "sub" }, `지금 ${res.k || g.round}판 진행 중이에요. 다음 판이 시작되면 자동으로 카드가 열려요.`),
+        h("p", { class: "fine" }, `지금 명단: ${res.roster.join(", ")}`),
+        res.pending.length ? h("p", { class: "fine" }, `다음 판부터: ${res.pending.join(", ")}`) : null,
+        h("p", { class: "fine", role: "status" }, "다음 판 예상 · " + rulesLine(nx)),
+        liarCount(nx) !== liarCount({ bank: 4, names: res.roster }) ? h("p", { class: "fine" }, `${nx.names.length}명이 되어 수상한 사람이 ${liarCount(nx)}명이에요.`) : null,
+        res.roster.length + res.pending.length >= RULES4.MAX_PLAYERS ? h("p", { class: "fine" }, "방이 가득 찼어요 (12명).") : null),
+      liveNameNote(),
+      h("button", { class: "ghost", onclick: () => { livePublish(freeEvent(g, name, deviceId())); store.set(jnKey(), ""); S.joinName = ""; go("j1"); } }, "대기 취소"));
+  },
+
   j2() {
+    if (liveConfirming()) return confirmingView();
     // 한 판에 카드 한 장: 카드를 열기 전에만 이름을 바꿀 수 있고, 연 뒤에는 그 이름 카드만 보인다
     // (수상한 사람이 이름을 바꿔 남의 카드를 보고 돌아오는 길을 막는다. 다음 판으로 건너갔다 와도 같다)
     const openedBy = store.get(openKey());
@@ -2082,16 +2697,17 @@ const views = {
         : h("button", { class: "ghost faint", onclick: () => { S.askRename = true; render(); } }, "이름 잘못 골랐어요");
     const g = S.game, d = derive(g), c = cardFor(g, d, S.me);
     const show = S.reveal;
-    const wait = !show && liveClaimWait(); // 실시간: 다른 폰과 이름이 겹치지 않는지 확인될 때까지 카드를 잠근다
+    const nwait = !show && liveNextWait(); // SUS4: 그 판의 next 를 받은 직후 정착 대기
+    const wait = !show && (liveClaimWait() || nwait); // 실시간: 다른 폰과 이름이 겹치지 않는지 확인될 때까지 카드를 잠근다
     const face = show
       ? [h("div", { class: "ct" }, c.top), h("div", { class: "cb" }, c.big), h("div", { class: "cs" }, c.bottom)]
       : wait
-        ? [h("div", { class: "ct" }, "이름 확인 중"), h("div", { class: "cb" }, "잠깐만요"), h("div", { class: "cs" }, "다른 폰과 이름이 겹치지 않는지 봐요")]
+        ? [h("div", { class: "ct" }, nwait ? "명단 확인 중" : "이름 확인 중"), h("div", { class: "cb" }, "잠깐만요"), h("div", { class: "cs" }, nwait ? "이번 판 명단이 모두 같은지 봐요" : "다른 폰과 이름이 겹치지 않는지 봐요")]
         : [h("div", { class: "ct" }, "비밀 쪽지"), h("div", { class: "cb" }, "탭해서 보기"), h("div", { class: "cs" }, "5초만 보였다 가려져요")];
     const card = acc.show
       ? h("button", { class: "secret" + (show ? " open" : ""), "aria-label": show ? `${c.top} ${c.big} ${c.bottom}` : wait ? "이름 확인 중이에요. 잠깐만 기다려 주세요" : "비밀 카드 탭해서 5초 보기", "aria-live": "polite", onclick: () => {
-          if (S.reveal || liveClaimWait()) return;
-          if (!store.get(openKey())) store.set(openKey(), S.me);
+          if (S.reveal || liveClaimWait() || liveNextWait()) return;
+          if (!store.get(openKey())) { store.set(openKey(), S.me); if (V4() && RELAY) store.set(fpKey(), fpOf(S.game.names, S.game.opt)); }
           S.reveal = true; render();
           revealTimer = setTimeout(() => { S.reveal = false; if (S.view === "j2") render(); }, REVEAL_MS);
         } }, face, show ? h("span", { class: "timer", "aria-hidden": "true" }) : null)
@@ -2101,6 +2717,9 @@ const views = {
     return h("div", null,
       h("div", { class: "row-between" }, h("p", { class: "me" }, `${S.me}님의 카드`), roundChip()),
       liveCatchUp(),
+      crewChip(),
+      oldRoomNote(),
+      mismatchCard(),
       renameBadge(),
       rename,
       // 입장 알리기: 링크 방식에서는 늘, 실시간에서는 이름 확인이 끝내 안 됐을 때만 (확인되면 같은 이름을 앱이 막아 준다)
@@ -2110,6 +2729,7 @@ const views = {
             shareBlock(checkinText(S.me, renameCount(), S.game.round), "입장 알리기 복사하기"))
         : null,
       card,
+      acc.show && c.extra !== undefined ? fold("extra", "fold", "추가 정보", false, h("p", { class: "sub" }, show ? c.extra : "카드를 보고 있을 때만 보여요.")) : null,
       acc.show && !wait ? h("p", { class: "sub center" }, "옆 사람이 보지 않을 때 눌러 보세요.") : null,
       h("button", { class: "primary", onclick: () => go("j3") }, "무대로 가기"));
   },
@@ -2120,7 +2740,12 @@ const views = {
       h("div", { class: "row-between" }, h("h2", null, "무대"), roundChip()),
       renameBadge(),
       h("p", { class: "cat" }, `카테고리 · ${d.catName}`),
+      crewChip(),
+      oldRoomNote(),
+      mismatchCard(),
       liveBar(),
+      pendingLine(),
+      fixedNote(),
       h("div", { class: "card note" },
         h("h3", null, "발언 순서"),
         h("ol", { class: "order" }, d.order.map((n) => h("li", { class: n === S.me ? "me" : "" }, n, n === S.me ? " (나)" : ""))),
@@ -2133,6 +2758,7 @@ const views = {
             h("p", { class: "sub" }, "앱에서 표가 다 모이지 않아 단톡방에서 표를 센 경우 여기서 들어가요. 앱 집계와 단톡방 집계가 다르면 단톡방이 이겨요."), guessEntry())
         : guessEntry(),
       resultAsk(),
+      inviteMore(),
       fold("more", "card more", "더보기", S.askDup, dupCard(g), homeBtn()));
   },
 
@@ -2151,24 +2777,26 @@ const views = {
       o ? h("div", { class: "card note", role: "status" }, h("p", { class: "confirm" }, outcomeTitle(o)), h("p", { class: "sub" }, outcomeWhy(o))) : null,
       h("div", { class: "card stamp" },
         h("p", { class: "sub" }, "수상한 사람은"),
-        h("p", { class: "spyname" }, `${d.spyName}님`),
+        h("p", { class: "spyname" }, d.spyNames.map((n) => `${n}님`).join(", ")),
         h("p", null, `제시어 · ${d.word}`),
-        d.confuse ? h("p", { class: "sub" }, `${d.spyName}님은 사실 ${withJosa(d.confuseWord, "을/를")} 받았어요.`) : h("p", { class: "sub" }, `${d.spyName}님은 제시어를 몰랐어요.`)),
+        d.agentName ? h("p", { class: "sub" }, `스파이는 ${d.agentName}님이었어요.`) : agentMode(g) ? h("p", { class: "sub" }, "이번 판에는 스파이가 없었어요.") : null,
+        d.confuse ? h("p", { class: "sub" }, `${d.spyNames.join(", ")}님은 사실 ${withJosa(d.confuseWord, "을/를")} 받았어요.`) : h("p", { class: "sub" }, `${d.spyNames.join(", ")}님은 제시어를 몰랐어요.`)),
       mine !== null
         ? h("div", { class: "card note" }, h("h3", null, "내 도전"),
             h("p", null, `${mine.trim() ? mine : "답하지 않음"} → ${mineRight ? "정답!" : "오답"}`),
             h("p", { class: "sub" }, "철자나 줄임말만 다르면 다 같이 정답으로 쳐 줘도 돼요."),
-            S.me === d.spyName ? shareBlock(guessText(g, S.me, mineRight), "도전 결과 줄 복사하기") : null)
+            S.me === d.spyName ? shareBlock(guessText(g, S.me, mineRight), "도전 결과 줄 복사하기") : d.spyNames.includes(S.me) ? shareBlock(guessText(g, S.me, mineRight), "도전 결과 줄 복사하기") : null)
         : null,
-      h("p", { class: "fine" }, `${d.spyName}님이 지목되지 않았거나 지목돼도 제시어를 맞히면 수상한 사람 승, 지목된 ${d.spyName}님이 못 맞히면 시민 승이에요. 동점이면 동점인 사람 모두 지목이에요.`),
+      h("p", { class: "fine" }, isV4(g) ? winRuleText(g) + " 동점이면 동점인 사람 모두 지목이에요." : `${d.spyName}님이 지목되지 않았거나 지목돼도 제시어를 맞히면 수상한 사람 승, 지목된 ${d.spyName}님이 못 맞히면 시민 승이에요. 동점이면 동점인 사람 모두 지목이에요.`),
       h("div", { class: "card note" }, h("h3", null, "단톡방에 알리기"), noLinkNote(), shareBlock(howTo(resultText(g, d, linkFor(nx))))),
-      h("button", { class: "primary", onclick: () => enter(nx) }, `다음 판 (${nx.round}판)으로`),
+      h("button", { class: "primary", disabled: !!LV.starting, onclick: () => (RELAY && isV4(g) ? advanceRoom() : enter(nx)) }, `다음 판 (${nx.round}판)으로`),
+      RELAY && isV4(g) && S.nextErr ? h("div", { class: "msg err", role: "alert" }, S.nextErr) : null,
       homeBtn());
   },
 
   j5() {
     const g = S.game, v = voted();
-    const head = h("div", { class: "row-between" }, h("h2", null, "투표"), roundChip());
+    const head = h("div", null, h("div", { class: "row-between" }, h("h2", null, "투표"), roundChip()), crewChip());
     if (v) {
       const ballot = shareBlock(ballotText(g, S.me, v[1]), "투표 줄 복사하기");
       return h("div", null, head, liveBar(),
@@ -2194,7 +2822,9 @@ const views = {
     }
     const pick = S.pick;
     return h("div", null, head, liveBar(),
-      h("p", { class: "sub" }, RELAY
+      h("p", { class: "sub" }, RELAY && V4()
+        ? `${voteHintV4(g)} 나는 고를 수 없어요. 한 판에 한 번만 투표해요. 앱에서 누른 표만 모여요.${liarCount(g) === 1 ? " 한 사람이 과반수를 받으면 그 사람 폰에 제시어 창이 열려요." : ""}`
+        : RELAY
         ? "가장 수상한 사람을 한 명 골라요. 나는 고를 수 없어요. 한 판에 한 번만 투표해요. 앱에서 누른 표만 모여요. 한 사람이 과반수를 받으면 그 사람 폰에 제시어 창이 열려요."
         : "가장 수상한 사람을 한 명 골라요. 나는 고를 수 없어요. 한 판에 한 번만 투표해요. 앱 투표 줄은 선택이에요. 단톡방에 이름만 써서 투표해도 돼요."),
       h("div", { class: "namegrid" }, g.names.filter((n) => n !== S.me).map((n) =>
